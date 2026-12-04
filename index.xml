@@ -1,7 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="JKK_Visualizer" commit="b42c34a319887bba96e732d26b816cb3e7684b0f">
+<index version="1" name="JKK_Visualizer" commit="32297c0848ec32f0ac7224692233ecd356201fec">
   <category name="JKK_Visualizer">
-    <reapack name="JKK_Visualizer Editor.lua" type="script" desc="JKK_Visualizer Editor">
+    <reapack name="JKK_Visualizer Editor.lua" type="script">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Opens the built-in editor in the Standalone 2.0 Visualizer.\par}
+}
+]]></description>
+      </metadata>
       <version name="0.9.3" author="Junki Kim" time="2026-01-19T03:06:38Z">
         <source main="main">https://github.com/junkikim-sound/JKK_Visualizer/raw/4d5b6801204ba17ac6115e6eae881d356cf01fd2/JKK_Visualizer/JKK_Visualizer%20Editor.lua</source>
         <source file="JKK_Theme.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/4d5b6801204ba17ac6115e6eae881d356cf01fd2/JKK_Visualizer/JKK_Theme.lua</source>
@@ -22,8 +31,21 @@
         <source file="JKK_Theme.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/effcbc506e8dae9a1ea13cfb6788870dbf1a1bd4/JKK_Visualizer/JKK_Theme.lua</source>
         <source file="LOGO.png">https://github.com/junkikim-sound/JKK_Visualizer/raw/effcbc506e8dae9a1ea13cfb6788870dbf1a1bd4/JKK_Visualizer/LOGO.png</source>
       </version>
+      <version name="2.0.0" author="Junki Kim" time="2026-12-04T16:43:59Z">
+        <changelog><![CDATA[Open or focus the built-in editor in JKK_Visualizer Standalone 2.x.]]></changelog>
+        <source main="main">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/JKK_Visualizer%20Editor.lua</source>
+      </version>
     </reapack>
-    <reapack name="JKK_Visualizer.lua" type="script" desc="JKK_Visualizer">
+    <reapack name="JKK_Visualizer.lua" type="script">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Standalone audio visualizer for REAPER. Requires ReaImGui 0.10 or newer. Run JKK_Visualizer and choose Add JKK Visualizer from its context menu. Open the editor from the context menu or the separate JKK_Visualizer Editor action.\par}
+}
+]]></description>
+      </metadata>
       <version name="0.9.4" author="Junki Kim" time="2026-01-22T03:21:39Z">
         <source main="main">https://github.com/junkikim-sound/JKK_Visualizer/raw/c3a103152e79e692d25d2d753cb7b3c3784fbdca/JKK_Visualizer/JKK_Visualizer.lua</source>
         <source type="effect" file="JKK_Visualizer.jsfx">https://github.com/junkikim-sound/JKK_Visualizer/raw/c3a103152e79e692d25d2d753cb7b3c3784fbdca/JKK_Visualizer/JKK_Visualizer.jsfx</source>
@@ -88,6 +110,33 @@
         <source main="main">https://github.com/junkikim-sound/JKK_Visualizer/raw/effcbc506e8dae9a1ea13cfb6788870dbf1a1bd4/JKK_Visualizer/JKK_Visualizer.lua</source>
         <source type="effect" file="JKK_Visualizer.jsfx">https://github.com/junkikim-sound/JKK_Visualizer/raw/effcbc506e8dae9a1ea13cfb6788870dbf1a1bd4/JKK_Visualizer/JKK_Visualizer.jsfx</source>
       </version>
+      <version name="2.0.0" author="Junki Kim" time="2026-12-04T16:43:59Z">
+        <changelog><![CDATA[Update the standalone Visualizer to the JKK ReaTools visualization engine.
+Add a ReaImGui window with docking, View Size, and a built-in preset and color editor.
+Add Living Fluid to Symbiote and improve waveform, spectrum, and spectrogram rendering.
+Use a standalone analysis JSFX with independent Scope and Symbiote gain controls.
+Show new releases and changelogs from the JKK_Visualizer ReaPack repository.
+Preserve compatible v1.x settings and the separate Editor action.]]></changelog>
+        <source main="main">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/JKK_Visualizer.lua</source>
+        <source type="effect" file="JKK_Visualizer.jsfx">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/JKK_Visualizer.jsfx</source>
+        <source file="Icons/JKK_Close.png">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/Icons/JKK_Close.png</source>
+        <source file="Icons/JKK_Nav_Left.png">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/Icons/JKK_Nav_Left.png</source>
+        <source file="Icons/JKK_Nav_Right.png">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/Icons/JKK_Nav_Right.png</source>
+        <source file="Icons/JKK_Settings.png">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/Icons/JKK_Settings.png</source>
+        <source file="Icons/Launcher_Visualizer.png">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/Icons/Launcher_Visualizer.png</source>
+        <source file="Modules/visualizer_chrome.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/Modules/visualizer_chrome.lua</source>
+        <source file="Modules/visualizer_colorblend.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/Modules/visualizer_colorblend.lua</source>
+        <source file="Modules/visualizer_dependencies.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/Modules/visualizer_dependencies.lua</source>
+        <source file="Modules/visualizer_monitor.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/Modules/visualizer_monitor.lua</source>
+        <source file="Modules/visualizer_theme_core.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/Modules/visualizer_theme_core.lua</source>
+        <source file="Modules/visualizer_update.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/Modules/visualizer_update.lua</source>
+        <source file="Modules/visualizer_update_worker.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/Modules/visualizer_update_worker.lua</source>
+        <source file="Modules/visualizer_view_size.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/Modules/visualizer_view_size.lua</source>
+        <source file="visualizer_canvas.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/visualizer_canvas.lua</source>
+        <source file="visualizer_livingfluid.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/visualizer_livingfluid.lua</source>
+        <source file="visualizer_theme.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/visualizer_theme.lua</source>
+        <source file="visualizer_window.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/32297c0848ec32f0ac7224692233ecd356201fec/JKK_Visualizer/visualizer_window.lua</source>
+      </version>
     </reapack>
   </category>
   <metadata>
@@ -102,8 +151,7 @@
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Contact: junkikim.sound@gmail.com\sa180\par}
 {\pard \qc \f0 \sa180 \li0 \fi0 \emdash\emdash\emdash\emdash\emdash\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 \u9881 ?\u65039 ? 1. Installation\par}
-{\pard \ql \f0 \sa180 \li0 \fi0 ReaImGui must be installed to use JKK_Visualizer.\par}
-{\pard \ql \f0 \sa180 \li720 \fi0 ReaImGui is an essential library that allows for modern user interfaces within REAPER. Since this script's UI is entirely built on ReaImGui, it is a required component.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 JKK_Visualizer 2.0 requires a current REAPER build and ReaImGui 0.10 or newer. It runs independently of JKK Shared and JKK ReaTools.\par}
 {\pard \ql \f0 \sa180 \li360 \fi-360 1.\tx360\tab {\b Install {\field{\*\fldinst{HYPERLINK "https://reapack.com/"}}{\fldrslt{\ul
 ReaPack
 }}}
@@ -130,20 +178,23 @@ the ReaPack websit
 {\pard \ql \f0 \sa0 \li720 \fi-360 1.\tx360\tab Go to Extensions \u8594 ? ReaPack \u8594 ? Manage repositories.\par}
 {\pard \ql \f0 \sa0 \li720 \fi-360 2.\tx360\tab Select Import/export... \u8594 ? Import repositories.\par}
 {\pard \ql \f0 \sa0 \li720 \fi-360 3.\tx360\tab Enter the following URL and click OK:\par}
-{\pard \ql \f0 \sa180 \li1440 \fi0 {\f1 https://github.com/junkikim-sound/JKK_Visualizer/raw/master/index.xml}\par}
-{\pard \ql \f0 \sa0 \li720 \fi-360 4.\tx360\tab Find {\b JKK_Visualizer} in the package list, right-click to {\b install}, and click {\b Apply}. \par}
-{\pard \ql \f0 \sa0 \li720 \fi-360 5.\tx360\tab You can now find and run JKK_Visualizer and JKK_Visualizer Editor in your Actions. \par}
-{\pard \ql \f0 \sa0 \li720 \fi-360 6.\tx360\tab Add on Master track or Monitor FX slot {\f1 JKK_Visualizer}(jsfx file, you can find this in FX window). and Run the Action {\f1 JKK_Visualizer} \sa180\sa180\par}
+{\pard \ql \f0 \sa180 \li1440 \fi0 {\f1 https://raw.githubusercontent.com/junkikim-sound/JKK_Visualizer/master/index.xml}\par}
+{\pard \ql \f0 \sa0 \li720 \fi-360 4.\tx360\tab Install the {\b JKK_Visualizer} package. Upgrade {\b JKK_Visualizer Editor} too if you use its separate action or keyboard shortcut.\par}
+{\pard \ql \f0 \sa0 \li720 \fi-360 5.\tx360\tab Run {\b JKK_Visualizer} from the Actions list. Right-click the Visualizer and choose {\b Add JKK Visualizer...} to add its analysis effect to Monitoring FX.\par}
+{\pard \ql \f0 \sa0 \li720 \fi-360 6.\tx360\tab Play audio. To edit colors and presets, choose {\b Open Visualizer Editor} from the context menu or run the separate Editor action.\sa180\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 An existing JKK_Visualizer instance on the Master Track can stay in place. The Visualizer checks for it before adding a Monitoring FX instance. If you are upgrading from the earlier window, you may need to set its dock position again.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 The header settings button or docked context menu opens {\b View Size}. When a newer release is available, a red dot appears by the floating title or an update notice appears in the dock. Hover to read the changelog or click to browse the package in ReaPack.\par}
 {\pard \qc \f0 \sa180 \li0 \fi0 \emdash\emdash\emdash\emdash\emdash\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 \u55357 ?\u56960 ? 2. Introduction\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 Previous version preview\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Key Features\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b Multi-Module Interface}: Monitor LUFS, Goniometer, Symbiote, Scope, and Spectrum modules simultaneously on a single screen. Click the window to reset.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b Dynamic Symbiote}: A unique visualizer that evolves based on low-frequency responses, allowing you to "feel" the sound texture.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b Customizable Order}: Use the ImGui-based Editor to reorder modules and adjust sensitivity or theme colors in real-time.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b Global Speed Control}: Manage the Attack/Release response speed of all modules via a single master variable. You can adjust response speed by mouse wheel.\sa180\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b Multi-Module Interface}: Monitor LUFS, Goniometer, Symbiote, Scope, Spectrum, and Spectrogram together. Click the LUFS module to reset its readings.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b Dynamic Symbiote}: Choose Original or Living Fluid for the Symbiote visualization.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b Customizable Order}: Drag modules to reorder or resize them. Use the mouse wheel for gain and the Editor for presets, colors, and response.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b Global Speed Control}: Set Attack and Release in the built-in Editor.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Technical Details\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Language: Lua\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Library: REAPER v7.0+ / Dear ImGui\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Library: REAPER / ReaImGui 0.10+\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Engine: JSFX-to-Lua Data Streaming via gmem\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Optimization: Optimized for low CPU usage even at a smooth 30FPS\sa180\par}
 {\pard \qc \f0 \sa180 \li0 \fi0 \emdash\emdash\emdash\emdash\emdash\par}
@@ -173,6 +224,10 @@ tobokegao
 {\pard \ql \f0 \sa0 \li720 \fi-360 \endash \tx360\tab Two-column Momentary and Short-term LUFS separation, LUFS value size control, Goniometer improvements\sa180\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Layout & Dock\par}
 {\pard \ql \f0 \sa0 \li720 \fi-360 \endash \tx360\tab Vertical layout addition, drag-to-resize and drag-to-reorder modules, dock position memory\sa180\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 v2.0.0\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Standalone ReaImGui window with docking, View Size, a built-in Editor, and local theme presets.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Latest ReaTools visualization engine, including Living Fluid, and an independent monitoring JSFX.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Update notices and changelog previews for releases from this ReaPack repository.\sa180\par}
 {\pard \qc \f0 \sa180 \li0 \fi0 \emdash\emdash\emdash\emdash\emdash\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 \u55356 ?\u57098 ? About the Author\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 Junki Kim Game Sound Designer Specializing in game audio implementation and REAPER workflow optimization.\par}
