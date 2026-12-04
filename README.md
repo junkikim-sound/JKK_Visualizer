@@ -83,10 +83,13 @@ Previous version preview
 - Layout & Dock
    - Vertical layout addition, drag-to-resize and drag-to-reorder modules, dock position memory
 
-### v2.0.0
-- Standalone ReaImGui window with docking, View Size, a built-in Editor, and local theme presets.
-- Latest ReaTools visualization engine, including Living Fluid, and an independent monitoring JSFX.
-- Update notices and changelog previews for releases from this ReaPack repository.
+### v2.0.0 (Dec 5, 2026)
+- Rebuilt the standalone Visualizer with ReaImGui 0.10+, improved docking, and a View Size control. JKK Shared is no longer required.
+- Added the built-in Visualizer Editor for colors, fonts, and presets. The separate Editor action still opens the editor.
+- Brought over the latest ReaTools waveform, spectrum, and spectrogram rendering and added Living Fluid as a Symbiote mode.
+- Updated the standalone monitoring JSFX and corrected the mapping between the Scope and Symbiote gain controls and their FX sliders.
+- Added automatic checks for new releases, with a red dot, changelog preview, and a link to the package in ReaPack.
+- Kept compatible v1.x settings. After upgrading, you may need to set the dock position again.
 
 ---
 ## 🌊 About the Author
