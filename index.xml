@@ -224,10 +224,13 @@ tobokegao
 {\pard \ql \f0 \sa0 \li720 \fi-360 \endash \tx360\tab Two-column Momentary and Short-term LUFS separation, LUFS value size control, Goniometer improvements\sa180\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Layout & Dock\par}
 {\pard \ql \f0 \sa0 \li720 \fi-360 \endash \tx360\tab Vertical layout addition, drag-to-resize and drag-to-reorder modules, dock position memory\sa180\sa180\par}
-{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 v2.0.0\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Standalone ReaImGui window with docking, View Size, a built-in Editor, and local theme presets.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Latest ReaTools visualization engine, including Living Fluid, and an independent monitoring JSFX.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Update notices and changelog previews for releases from this ReaPack repository.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 v2.0.0 (Dec 5, 2026)\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Rebuilt the standalone Visualizer with ReaImGui 0.10+, improved docking, and a View Size control. JKK Shared is no longer required.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Added the built-in Visualizer Editor for colors, fonts, and presets. The separate Editor action still opens the editor.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Brought over the latest ReaTools waveform, spectrum, and spectrogram rendering and added Living Fluid as a Symbiote mode.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Updated the standalone monitoring JSFX and corrected the mapping between the Scope and Symbiote gain controls and their FX sliders.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Added automatic checks for new releases, with a red dot, changelog preview, and a link to the package in ReaPack.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Kept compatible v1.x settings. After upgrading, you may need to set the dock position again.\sa180\par}
 {\pard \qc \f0 \sa180 \li0 \fi0 \emdash\emdash\emdash\emdash\emdash\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 \u55356 ?\u57098 ? About the Author\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 Junki Kim Game Sound Designer Specializing in game audio implementation and REAPER workflow optimization.\par}
