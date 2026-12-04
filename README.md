@@ -10,8 +10,7 @@ I am **Junki Kim**, a game sound designer. This script is a dedicated audio visu
 ---
 
 ## ⚙️ 1. Installation
-ReaImGui must be installed to use JKK_Visualizer.
-> ReaImGui is an essential library that allows for modern user interfaces within REAPER. Since this script's UI is entirely built on ReaImGui, it is a required component.
+JKK_Visualizer 2.0 requires a current REAPER build and ReaImGui 0.10 or newer. It runs independently of JKK Shared and JKK ReaTools.
 1. **Install [ReaPack](https://reapack.com/)**
    The easiest and safest way to install ReaImGui is through [**ReaPack**](https://reapack.com/). Please refer to [the ReaPack websit](https://reapack.com/) for the installation guide. Once installed, you will see an **Extensions → ReaPack** menu in REAPER's top menu bar.
 2. **Install ReaImGui**
@@ -30,30 +29,32 @@ ReaImGui must be installed to use JKK_Visualizer.
     1. Go to Extensions → ReaPack → Manage repositories.       
     2. Select Import/export... → Import repositories.
     3. Enter the following URL and click OK: 
-       > `https://github.com/junkikim-sound/JKK_Visualizer/raw/master/index.xml`
+       > `https://raw.githubusercontent.com/junkikim-sound/JKK_Visualizer/master/index.xml`
         <img width="490" height="171" alt="Screenshot 2026-01-17 at 16 06 25" src="https://github.com/user-attachments/assets/a01b1d18-7e06-4635-8c12-df5c3fb95ee7" />
-    4. Find **JKK_Visualizer** in the package list, right-click to **install**, and click **Apply**.
-        <img width="776" height="477" alt="Screenshot 2026-01-17 at 16 06 09" src="https://github.com/user-attachments/assets/b7bc3ceb-e893-4ff8-9f7f-6792095f4317" />
-    5. You can now find and run JKK_Visualizer and JKK_Visualizer Editor in your Actions.
-        <img width="1269" height="404" alt="Screenshot 2026-01-17 at 16 07 33" src="https://github.com/user-attachments/assets/8d69cccf-43d7-42f7-b6c0-612dcff37e49" />
-    6. Add on Master track or Monitor FX slot `JKK_Visualizer`(jsfx file, you can find this in FX window). and Run the Action `JKK_Visualizer`
-       <img width="653" height="213" alt="Screenshot 2026-01-22 at 23 43 43" src="https://github.com/user-attachments/assets/9bafe89e-0073-4d46-ade6-843de687d105" />
+    4. Install the **JKK_Visualizer** package. Upgrade **JKK_Visualizer Editor** too if you use its separate action or keyboard shortcut.
+    5. Run **JKK_Visualizer** from the Actions list. Right-click the Visualizer and choose **Add JKK Visualizer...** to add its analysis effect to Monitoring FX.
+    6. Play audio. To edit colors and presets, choose **Open Visualizer Editor** from the context menu or run the separate Editor action.
 
+An existing JKK_Visualizer instance on the Master Track can stay in place. The Visualizer checks for it before adding a Monitoring FX instance. If you are upgrading from the earlier window, you may need to set its dock position again.
 
+The header settings button or docked context menu opens **View Size**. When a newer release is available, a red dot appears by the floating title or an update notice appears in the dock. Hover to read the changelog or click to browse the package in ReaPack.
 
 ---
 ## 🚀 2. Introduction
+
+Previous version preview
+
 <img width="1280" height="720" alt="sdfsdfsdfsdf37_1_1" src="https://github.com/user-attachments/assets/df68aac2-985f-4de5-a8d3-5fa6b47da96d" />
 
 ### Key Features
-- **Multi-Module Interface**: Monitor LUFS, Goniometer, Symbiote, Scope, and Spectrum modules simultaneously on a single screen. Click the window to reset.
-- **Dynamic Symbiote**: A unique visualizer that evolves based on low-frequency responses, allowing you to "feel" the sound texture.
-- **Customizable Order**: Use the ImGui-based Editor to reorder modules and adjust sensitivity or theme colors in real-time.
-- **Global Speed Control**: Manage the Attack/Release response speed of all modules via a single master variable. You can adjust response speed by mouse wheel.
+- **Multi-Module Interface**: Monitor LUFS, Goniometer, Symbiote, Scope, Spectrum, and Spectrogram together. Click the LUFS module to reset its readings.
+- **Dynamic Symbiote**: Choose Original or Living Fluid for the Symbiote visualization.
+- **Customizable Order**: Drag modules to reorder or resize them. Use the mouse wheel for gain and the Editor for presets, colors, and response.
+- **Global Speed Control**: Set Attack and Release in the built-in Editor.
 
 ### Technical Details
 - Language: Lua 
-- Library: REAPER v7.0+ / Dear ImGui 
+- Library: REAPER / ReaImGui 0.10+
 - Engine: JSFX-to-Lua Data Streaming via gmem 
 - Optimization: Optimized for low CPU usage even at a smooth 30FPS
 
@@ -81,6 +82,11 @@ ReaImGui must be installed to use JKK_Visualizer.
    - Two-column Momentary and Short-term LUFS separation, LUFS value size control, Goniometer improvements
 - Layout & Dock
    - Vertical layout addition, drag-to-resize and drag-to-reorder modules, dock position memory
+
+### v2.0.0
+- Standalone ReaImGui window with docking, View Size, a built-in Editor, and local theme presets.
+- Latest ReaTools visualization engine, including Living Fluid, and an independent monitoring JSFX.
+- Update notices and changelog previews for releases from this ReaPack repository.
 
 ---
 ## 🌊 About the Author

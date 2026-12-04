@@ -1,5 +1,5 @@
 noindex: true
-version: 1.2.1
+version: 2.0.0
 author Junki Kim
 desc: JKK_Visualizer
 
@@ -12,10 +12,9 @@ slider2:0.5<0,1,0.001>Scope Gain
 slider3:0.5<0,1,0.001>Symbiote Gain
 slider4:0.5<0,1,0.001>Spectrum Gain
 slider5:0.25<0,1,0.001>Spectrum Floor (Macro %)
-// slider2:0.25<0,1,0.001>Spectrum Floor (Macro %)
+
 
 @init
-    slider5 = 0.25;
     idx = 0;
     buf_len = 100000;
     fft_size = 4096;
@@ -90,19 +89,20 @@ slider5:0.25<0,1,0.001>Spectrum Floor (Macro %)
     hop_cnt = 0;
     audio_buf = 900000;
     audio_idx = 0;
+ext_noinit = 1;
 
 @slider
     gmem[2] = slider1; // Gonio
-    gmem[6] = slider3; // Scope
-    gmem[7] = slider2; // Symbiote
+    gmem[6] = slider3; // Symbiote
+    gmem[7] = slider2; // Scope
     gmem[8] = slider4; // Spectrum
     gmem[3] = slider5; // Floor
 
 @block
     gmem[1] = srate;
     abs(gmem[2] - slider1) > 0.00001 ? ( slider1 = gmem[2]; slider_automate(slider1); );
-    abs(gmem[6] - slider2) > 0.00001 ? ( slider2 = gmem[6]; slider_automate(slider3); );
-    abs(gmem[7] - slider3) > 0.00001 ? ( slider3 = gmem[7]; slider_automate(slider2); );
+    abs(gmem[6] - slider3) > 0.00001 ? ( slider3 = gmem[6]; slider_automate(slider3); );
+    abs(gmem[7] - slider2) > 0.00001 ? ( slider2 = gmem[7]; slider_automate(slider2); );
     abs(gmem[8] - slider4) > 0.00001 ? ( slider4 = gmem[8]; slider_automate(slider4); );
     abs(gmem[3] - slider5) > 0.00001 ? ( slider5 = gmem[3]; slider_automate(slider5); );
     
@@ -117,7 +117,7 @@ slider5:0.25<0,1,0.001>Spectrum Floor (Macro %)
         last_s_visual = -144;
         m_peak_hold = -144;
         s_peak_hold = -144;
-        gmem[23] = -144;
+        gmem[20] = gmem[21] = gmem[22] = gmem[23] = -144;
         
         // 3. 내부 누적 계산값 리셋
         lufs_m_sum = 0; 
@@ -143,6 +143,8 @@ slider5:0.25<0,1,0.001>Spectrum Floor (Macro %)
         i_win_len2 = 1 / (s_win_cnt * win_len);
         last_sr = srate;
     );
+gmem[390000]=1;
+gmem[390001]+=1;
 
 @sample
     in_l = spl0;
@@ -154,12 +156,6 @@ slider5:0.25<0,1,0.001>Spectrum Floor (Macro %)
     gmem[110000 + idx] = in_r;
     idx = (idx + 1) % buf_len;
     gmem[0] = idx;
-
-    srate != last_sr ? (
-        hop_size = (update_interval_ms * srate / 1000)|0;
-        hop_size = min(hop_size, fft_size);
-        last_sr = srate;
-    );
 
     audio_buf[audio_idx] = in_mono;
     audio_idx = (audio_idx + 1) % fft_size; 
@@ -251,8 +247,3 @@ slider5:0.25<0,1,0.001>Spectrum Floor (Macro %)
         gmem[21] = last_s_visual;
         gmem[23] = s_peak_hold;   // Short-term peak value
     );
-
-@gfx 120 30
-    gfx_set(0, 1, 0, 1);
-    gfx_x = 5; gfx_y = 10;
-    gfx_drawstr("DATA SERVER ACTIVE");

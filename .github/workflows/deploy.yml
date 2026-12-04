@@ -5,6 +5,8 @@ on:
 jobs:
   reapack-index:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
     - name: Fetch repository
       uses: actions/checkout@v4
@@ -22,6 +24,8 @@ jobs:
         ruby-version: 3.2
     - name: Install reapack-index
       run:  gem install reapack-index
+    - name: Validate packages
+      run:  reapack-index --check
     - name: Update index.xml
       run:  reapack-index --commit
     - name: Push changes
