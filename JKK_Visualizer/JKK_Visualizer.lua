@@ -1,7 +1,7 @@
 --========================================================
 -- @title JKK_Visualizer
 -- @author Junki Kim
--- @version 2.0.0
+-- @version 2.0.1
 -- @changelog
 --   Update the standalone Visualizer to the JKK ReaTools visualization engine.
 --   Add a ReaImGui window with docking, View Size, and a built-in preset and color editor.
