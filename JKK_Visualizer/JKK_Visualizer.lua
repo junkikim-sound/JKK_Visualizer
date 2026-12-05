@@ -1,7 +1,7 @@
 --========================================================
 -- @title JKK_Visualizer
 -- @author Junki Kim
--- @version 2.0.1
+-- @version 2.0.2
 -- @changelog
 --   Update the standalone Visualizer to the JKK ReaTools visualization engine.
 --   Add a ReaImGui window with docking, View Size, and a built-in preset and color editor.
@@ -9,6 +9,7 @@
 --   Use a standalone analysis JSFX with independent Scope and Symbiote gain controls.
 --   Show new releases and changelogs from the JKK_Visualizer ReaPack repository.
 --   Preserve compatible v1.x settings and the separate Editor action.
+--   Keep the Editor floating to avoid a ReaImGui texture assertion during dock previews.
 -- @provides
 --   [effect] JKK_Visualizer.jsfx
 --   [nomain] Icons/JKK_Close.png

@@ -956,10 +956,19 @@ local function CloseEditor()
     editor_ctx = nil
 end
 
+local function CreateEditorContext()
+    local ctx = RPR.ImGui_CreateContext(EDITOR_TITLE)
+    -- Keep the floating editor out of REAPER's dock preview.
+    local flags_var = RPR.ImGui_ConfigVar_Flags()
+    local flags = RPR.ImGui_GetConfigVar(ctx, flags_var)
+    RPR.ImGui_SetConfigVar(ctx, flags_var, flags & ~RPR.ImGui_ConfigFlags_DockingEnable())
+    return ctx
+end
+
 local function EditorLoop()
     if not editor_open or not editor_ctx then return end
     if not RPR.ImGui_ValidatePtr(editor_ctx, "ImGui_Context*") then
-        editor_ctx = RPR.ImGui_CreateContext(EDITOR_TITLE)
+        editor_ctx = CreateEditorContext()
         editor_focus_requested = true
     end
 
@@ -1095,7 +1104,7 @@ local function OpenEditor()
         selected_preset = "Peach Sorbet"
         LoadPreset(selected_preset)
     end
-    editor_ctx = RPR.ImGui_CreateContext(EDITOR_TITLE)
+    editor_ctx = CreateEditorContext()
     editor_open = true
 end
 
