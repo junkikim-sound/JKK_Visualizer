@@ -29,6 +29,7 @@ function Window:begin()
             end
         end
     end
+    g.flush_fonts()
     local compact=self.docked
     if self.pending_dock~=nil then compact=self.pending_dock~=0 end
     if not restored_size then r.ImGui_SetNextWindowSize(ctx,800,180,r.ImGui_Cond_FirstUseEver()) end
@@ -94,6 +95,8 @@ function Window:finish(items)
     local scale=self.scale or 1
     if self.visible then
         self.canvas.finish()
+        -- Fonts created mid-frame were measured with fallback metrics; redraw once they are ready.
+        if self.canvas.new_fonts then self.canvas.new_fonts=false;self.dirty=true end
         r.ImGui_DrawList_PopClipRect(r.ImGui_GetWindowDrawList(ctx))
         self.chrome.draw_update_overlay(ctx, self.update_overlay)
         -- Explicit spacing remains readable even inside a zero-padding docker.

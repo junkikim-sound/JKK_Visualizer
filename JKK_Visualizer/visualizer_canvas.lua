@@ -28,8 +28,14 @@ function M.new(r,ctx)
     local function paint(c)
         local k=c[1]
         if k=='text' then
-            select_font(c[6],c[7])
-            r.ImGui_DrawList_AddText(dl,ox+c[2],oy+c[3],c[4],c[5])
+            -- Draw with an explicit font+size instead of the pushed-font state:
+            -- ReaImGui 0.10 (dynamic fonts) can mix baked sizes of one font when
+            -- several sizes are pushed/popped within a frame.
+            if c[6] and c[7] then
+                r.ImGui_DrawList_AddTextEx(dl,c[6],c[7],ox+c[2],oy+c[3],c[4],c[5])
+            else
+                r.ImGui_DrawList_AddText(dl,ox+c[2],oy+c[3],c[4],c[5])
+            end
         elseif k=='line' then r.ImGui_DrawList_AddLine(dl,ox+c[2],oy+c[3],ox+c[4],oy+c[5],c[6])
         elseif k=='rect' then
             local fn=c[7] and r.ImGui_DrawList_AddRectFilled or r.ImGui_DrawList_AddRect
@@ -90,15 +96,39 @@ function M.new(r,ctx)
         local col=r.ImGui_ColorConvertDouble4ToU32(red,green,blue,1)
         emit('rect',g.x,g.y,g.x+1,g.y+1,col,true)
     end
-    function g.setfont(_,family,pixels,style)
-        family=family or 'Arial';pixels=math.max(1,pixels or 14)
-        local bold=style=='b' or (type(style)=='number' and style&0xFF==98)
-        local key=family..(bold and ':bold' or ':regular')
+    -- Fonts attached mid-frame are not usable until the next frame, so text
+    -- measured in that frame has wrong metrics. Declare fonts up front with
+    -- prefetch(); flush_fonts() (called before ImGui_Begin) creates them while
+    -- the frame has not drawn anything yet. A font that still has to be created
+    -- lazily sets new_fonts so the host redraws once it is ready.
+    local wanted={}
+    -- One font object per (family, weight, slot): a font object only ever
+    -- renders one size per frame. Mixing several sizes of one ImFont in a frame
+    -- made ReaImGui 0.10 occasionally draw glyphs from the wrong baked size.
+    local function font_key(family,bold,slot) return family..(bold and ':bold' or ':regular')..':'..tostring(slot or 0) end
+    local function ensure_font(family,bold,slot)
+        local key=font_key(family,bold,slot)
         if not fonts[key] then
             fonts[key]=r.ImGui_CreateFont(family,bold and r.ImGui_FontFlags_Bold() or 0)
             r.ImGui_Attach(ctx,fonts[key])
+            return fonts[key],true
         end
-        font,size=fonts[key],pixels;select_font(font,size)
+        return fonts[key],false
+    end
+    function g.prefetch(slot,family,bold)
+        if not family then return end
+        wanted[font_key(family,bold and true or false,slot)]={family,bold and true or false,slot}
+    end
+    function g.flush_fonts()
+        for _,w in pairs(wanted) do ensure_font(w[1],w[2],w[3]) end
+    end
+    g.new_fonts=false
+    function g.setfont(slot,family,pixels,style)
+        family=family or 'Arial';pixels=math.max(1,pixels or 14)
+        local bold=style=='b' or (type(style)=='number' and style&0xFF==98)
+        local f,created=ensure_font(family,bold,slot)
+        if created then g.new_fonts=true end
+        font,size=f,pixels;select_font(font,size)
     end
     function g.measurestr(s) return r.ImGui_CalcTextSize(ctx,tostring(s)) end
     function g.drawstr(s)

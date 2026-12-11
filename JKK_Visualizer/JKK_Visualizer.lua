@@ -1,15 +1,11 @@
 --========================================================
 -- @title JKK_Visualizer
 -- @author Junki Kim
--- @version 2.0.2
+-- @version 2.0.3
 -- @changelog
---   Update the standalone Visualizer to the JKK ReaTools visualization engine.
---   Add a ReaImGui window with docking, View Size, and a built-in preset and color editor.
---   Add Living Fluid to Symbiote and improve waveform, spectrum, and spectrogram rendering.
---   Use a standalone analysis JSFX with independent Scope and Symbiote gain controls.
---   Show new releases and changelogs from the JKK_Visualizer ReaPack repository.
---   Preserve compatible v1.x settings and the separate Editor action.
---   Keep the Editor floating to avoid a ReaImGui texture assertion during dock previews.
+--   Prefetch fonts and draw with explicit font sizes to keep mixed-size text stable in ReaImGui.
+--   Round LUFS text sizes to whole pixels and assign dedicated font slots.
+--   Disable ReaImGui keyboard focus navigation on Visualizer windows and update notices.
 -- @provides
 --   [effect] JKK_Visualizer.jsfx
 --   [nomain] Icons/JKK_Close.png
@@ -312,8 +308,6 @@ g_ui_drag = false
 ----------------------------------------------------------
 -- Functions: Features (LUFS, Gonio, Symbiote, Scope, Spectrum, Waterfall)
 ----------------------------------------------------------
-    local lufs_font_fit
-
     function draw_lufs(x, y, w, h)
         local mom_val = reaper.gmem_read(20)
         local short_val = reaper.gmem_read(21)
@@ -367,33 +361,21 @@ g_ui_drag = false
             gfx.drawstr(s_label)
         end
 
-        -- Docked client dimensions can alternate by one pixel. Keep one fit until
-        -- the geometry moves beyond that tolerance, or the font or viewport changes.
-        local dpi = reaper.ImGui_GetWindowDpiScale(Window.ctx)
-        local fit = lufs_font_fit
-        if not fit or math.abs(fit.w - w) > 1 or math.abs(fit.h - h) > 1
-            or fit.ctx ~= Window.ctx or fit.dpi ~= dpi
-            or fit.label_font ~= g_font_name or fit.label_scale ~= g_font_scale
-            or fit.value_font ~= g_lufs_font_name or fit.value_scale ~= g_lufs_val_scale then
-            local peak_ratio = base_peak_size / base_val_size
-            gfx.setfont(2, g_lufs_font_name, 32, "b")
-            local numeric_width, reference_h = gfx.measurestr("-100.0")
-            local inf_width = gfx.measurestr("- Inf")
-            -- Leave room for the smallest client size accepted by this fit.
-            local rows_h = math.max(1, y + h - 11 - avail_top)
-            local val_size = math.max(1, math.min(
-                rows_h * 0.43 * g_lufs_val_scale,
-                32 * rows_h / ((1 + peak_ratio) * math.max(1, reference_h)),
-                32 * (column_text_width - 0.5) / math.max(1, numeric_width, inf_width)))
-            fit = {
-                w = w, h = h, ctx = Window.ctx, dpi = dpi,
-                label_font = g_font_name, label_scale = g_font_scale,
-                value_font = g_lufs_font_name, value_scale = g_lufs_val_scale,
-                value = val_size, peak = math.max(1, val_size * peak_ratio),
-            }
-            lufs_font_fit = fit
-        end
-        local val_size, peak_size = fit.value, fit.peak
+        -- Reserve the same numeric field for every reading, including - Inf and
+        -- negative values rounded to -100.0. Only panel geometry and settings
+        -- determine the font sizes.
+        local peak_ratio = base_peak_size / base_val_size
+        gfx.setfont(3, g_lufs_font_name, 32, "b")
+        local numeric_width, reference_h = gfx.measurestr("-100.0")
+        local inf_width = gfx.measurestr("- Inf")
+        local rows_h = math.max(1, y + h - 10 - avail_top)
+        local val_size = math.max(1, math.min(
+            rows_h * 0.43 * g_lufs_val_scale,
+            32 * rows_h / ((1 + peak_ratio) * math.max(1, reference_h)),
+            32 * column_text_width / math.max(1, numeric_width, inf_width)))
+        -- Whole-pixel sizes: fractional sizes make ReaImGui bake a new glyph set per value.
+        val_size = math.max(1, math.floor(val_size + 0.5))
+        local peak_size = math.max(1, math.floor(val_size * peak_ratio + 0.5))
         gfx.setfont(1, g_lufs_font_name, peak_size, "b")
         local _, peak_h = gfx.measurestr("0")
         local peak_y = y + h - 6 - peak_h
@@ -1360,6 +1342,10 @@ g_ui_drag = false
         end
         JKK_Theme.DrawEditor()
         update_settings_from_gmem()
+        gfx.prefetch(1, g_font_name, false)
+        gfx.prefetch(1, g_lufs_font_name, true)
+        gfx.prefetch(2, g_lufs_font_name, true)
+        gfx.prefetch(3, g_lufs_font_name, true)
         local visible=Window:begin()
         if not visible then
             Window:finish(menu_items())

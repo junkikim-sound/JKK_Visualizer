@@ -66,7 +66,8 @@ local function icon(ctx, size, tint)
 end
 
 function M.flags()
-    return R.ImGui_WindowFlags_NoTitleBar() | R.ImGui_WindowFlags_NoCollapse()
+    local no_nav = R.ImGui_WindowFlags_NoNav and R.ImGui_WindowFlags_NoNav() or 0
+    return R.ImGui_WindowFlags_NoTitleBar() | R.ImGui_WindowFlags_NoCollapse() | no_nav
 end
 
 local function blend(a,b,t)
@@ -153,16 +154,9 @@ function M.title(ctx, title, id, max_width, color, notice, row_height)
         R.ImGui_Text(ctx, title)
         return
     end
-    local nav = R.ImGui_ButtonFlags_EnableNav and R.ImGui_ButtonFlags_EnableNav() or 0
-    if nav ~= 0 and R.ImGui_ConfigFlags_NavEnableKeyboard then
-        local flags_key = R.ImGui_ConfigVar_Flags()
-        local flags = math.tointeger(R.ImGui_GetConfigVar(ctx, flags_key)) or 0
-        local keyboard = R.ImGui_ConfigFlags_NavEnableKeyboard()
-        if flags & keyboard == 0 then R.ImGui_SetConfigVar(ctx, flags_key, flags | keyboard) end
-    end
     local button_height = row_height or height
-    local activated = R.ImGui_InvisibleButton(ctx, '##jkk_update_title_' .. id, width, button_height,
-        nav | R.ImGui_ButtonFlags_MouseButtonMiddle())
+    R.ImGui_InvisibleButton(ctx, '##jkk_update_title_' .. id, width, button_height,
+        R.ImGui_ButtonFlags_MouseButtonMiddle())
     y = y + (button_height - height) * 0.5
     local dl = R.ImGui_GetWindowDrawList(ctx)
     local dot_x, dot_y = x + width - radius - 1, y + radius + 1
@@ -172,7 +166,7 @@ function M.title(ctx, title, id, max_width, color, notice, row_height)
     R.ImGui_DrawList_PopClipRect(dl)
     R.ImGui_DrawList_AddCircleFilled(dl, dot_x, dot_y, radius, 0xED5454FF)
 
-    local hovered, focused = R.ImGui_IsItemHovered(ctx), R.ImGui_IsItemFocused(ctx)
+    local hovered = R.ImGui_IsItemHovered(ctx)
     if hovered and (R.ImGui_IsMouseHoveringRect(ctx, x, y, text_end, y + height)
         or R.ImGui_IsMouseHoveringRect(ctx, dot_x-radius, dot_y-radius, dot_x+radius, dot_y+radius)) then
         show_update_tooltip(ctx, updates, notice)
@@ -182,10 +176,7 @@ function M.title(ctx, title, id, max_width, color, notice, row_height)
     local click = clicks[id]
     if not click then click = {}; clicks[id] = click end
     local now = R.time_precise()
-    if activated and focused and not R.ImGui_IsMouseReleased(ctx, 2) then
-        click.pending = nil
-        pcall(updates.open)
-    elseif R.ImGui_IsMouseDoubleClicked(ctx, 0) then
+    if R.ImGui_IsMouseDoubleClicked(ctx, 0) then
         click.down, click.pending = nil, nil
     elseif hovered and R.ImGui_IsMouseClicked(ctx, 0) then
         click.down = now
