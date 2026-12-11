@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="JKK_Visualizer" commit="f733fb58be5e6abcdfa690459aa3d868db87762f">
+<index version="1" name="JKK_Visualizer" commit="e798780fbd08cf890647f11376281c0c3c2f88c9">
   <category name="JKK_Visualizer">
     <reapack name="JKK_Visualizer Editor.lua" type="script">
       <metadata>
@@ -191,6 +191,30 @@ Keep the Editor floating to avoid a ReaImGui texture assertion during dock previ
         <source file="visualizer_livingfluid.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/f733fb58be5e6abcdfa690459aa3d868db87762f/JKK_Visualizer/visualizer_livingfluid.lua</source>
         <source file="visualizer_theme.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/f733fb58be5e6abcdfa690459aa3d868db87762f/JKK_Visualizer/visualizer_theme.lua</source>
         <source file="visualizer_window.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/f733fb58be5e6abcdfa690459aa3d868db87762f/JKK_Visualizer/visualizer_window.lua</source>
+      </version>
+      <version name="2.0.3" author="Junki Kim" time="2026-12-11T16:00:50Z">
+        <changelog><![CDATA[Prefetch fonts and draw with explicit font sizes to keep mixed-size text stable in ReaImGui.
+Round LUFS text sizes to whole pixels and assign dedicated font slots.
+Disable ReaImGui keyboard focus navigation on Visualizer windows and update notices.]]></changelog>
+        <source main="main">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/JKK_Visualizer.lua</source>
+        <source type="effect" file="JKK_Visualizer.jsfx">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/JKK_Visualizer.jsfx</source>
+        <source file="Icons/JKK_Close.png">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/Icons/JKK_Close.png</source>
+        <source file="Icons/JKK_Nav_Left.png">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/Icons/JKK_Nav_Left.png</source>
+        <source file="Icons/JKK_Nav_Right.png">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/Icons/JKK_Nav_Right.png</source>
+        <source file="Icons/JKK_Settings.png">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/Icons/JKK_Settings.png</source>
+        <source file="Icons/Launcher_Visualizer.png">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/Icons/Launcher_Visualizer.png</source>
+        <source file="Modules/visualizer_chrome.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/Modules/visualizer_chrome.lua</source>
+        <source file="Modules/visualizer_colorblend.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/Modules/visualizer_colorblend.lua</source>
+        <source file="Modules/visualizer_dependencies.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/Modules/visualizer_dependencies.lua</source>
+        <source file="Modules/visualizer_monitor.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/Modules/visualizer_monitor.lua</source>
+        <source file="Modules/visualizer_theme_core.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/Modules/visualizer_theme_core.lua</source>
+        <source file="Modules/visualizer_update.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/Modules/visualizer_update.lua</source>
+        <source file="Modules/visualizer_update_worker.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/Modules/visualizer_update_worker.lua</source>
+        <source file="Modules/visualizer_view_size.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/Modules/visualizer_view_size.lua</source>
+        <source file="visualizer_canvas.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/visualizer_canvas.lua</source>
+        <source file="visualizer_livingfluid.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/visualizer_livingfluid.lua</source>
+        <source file="visualizer_theme.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/visualizer_theme.lua</source>
+        <source file="visualizer_window.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/visualizer_window.lua</source>
       </version>
     </reapack>
   </category>
