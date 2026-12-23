@@ -1,5 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="JKK_Visualizer" commit="e798780fbd08cf890647f11376281c0c3c2f88c9">
+<index version="1" name="JKK_Visualizer" commit="0a8e99b3d72c72c4f07040fa3221a8cda43315e1">
+  <category name="Extensions/JKK_Visualizer">
+    <reapack name="JKK_Visualizer.ext" type="extension" desc="JKK Visualizer (Engine)">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel0 \b \fs36 JKK Visualizer Native Engine\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 Provides a native C++ REAPER extension that renders JKK Visualizer at true 60 FPS or 120 FPS outside REAPER's ~30 Hz ReaScript defer() ceiling.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Windows x64: hardware-accelerated Direct2D + DirectWrite with high-resolution waitable timer pacing.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab macOS Universal (Intel + Apple Silicon): Retina-aware CoreGraphics + CVDisplayLink VSync pacing.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Supports REAPER Docker attachment, all 6 visualizer modules (LUFS, Gonio, Symbiote + Living Fluid, Scope, Spectrum, Spectrogram), drag resize/reorder, and full Visualizer Editor theme sync.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 Adds the {\f1 JKK_Visualizer_*} ReaScript functions (launched automatically via {\f1 JKK_Visualizer.lua}). Restart REAPER after installing or updating. Without it JKK Visualizer falls back automatically to its 30 FPS ReaImGui renderer.\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0.36" author="Junki Kim" time="2026-12-23T02:38:52Z">
+        <changelog><![CDATA[[EN] Stage 3 native optimization & safety: reuse UTF-16 text buffer in Direct2D DrawText, scale Windows pacing timer timeout to target FPS, guard UploadBitmap dimensions, and wrap macOS text rendering in @autoreleasepool.
+[KR] 3단계 네이티브 최적화·안정화: Windows Direct2D 텍스트 버퍼 재사용, 저FPS 타이머 최적화, 비트맵 크기 상한 가드 및 macOS 텍스트 렌더링 @autoreleasepool을 적용했습니다.]]></changelog>
+        <source platform="win64" file="reaper_jkk_visualizer-x64.dll">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/Extensions/JKK_Visualizer/bin/reaper_jkk_visualizer-x64.dll</source>
+        <source platform="darwin64" file="reaper_jkk_visualizer.dylib">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/Extensions/JKK_Visualizer/bin/reaper_jkk_visualizer.dylib</source>
+        <source platform="darwin-arm64" file="reaper_jkk_visualizer.dylib">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/Extensions/JKK_Visualizer/bin/reaper_jkk_visualizer.dylib</source>
+      </version>
+    </reapack>
+  </category>
   <category name="JKK_Visualizer">
     <reapack name="JKK_Visualizer Editor.lua" type="script">
       <metadata>
@@ -42,7 +67,7 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 Standalone audio visualizer for REAPER. Requires ReaImGui 0.10 or newer. Run JKK_Visualizer and choose Add JKK Visualizer from its context menu. Open the editor from the context menu or the separate JKK_Visualizer Editor action.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 Standalone audio visualizer for REAPER. Requires ReaImGui 0.10 or newer. Optionally install "JKK Visualizer (Engine)" from this repository for 60/120 FPS native C++ rendering. Run JKK_Visualizer and choose Add JKK Visualizer from its context menu. Open the editor from the context menu or the separate JKK_Visualizer Editor action.\par}
 }
 ]]></description>
       </metadata>
@@ -216,6 +241,29 @@ Disable ReaImGui keyboard focus navigation on Visualizer windows and update noti
         <source file="visualizer_theme.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/visualizer_theme.lua</source>
         <source file="visualizer_window.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/e798780fbd08cf890647f11376281c0c3c2f88c9/JKK_Visualizer/visualizer_window.lua</source>
       </version>
+      <version name="2.0.11" author="Junki Kim" time="2026-12-23T02:38:52Z">
+        <changelog><![CDATA[[EN] Synced with JKK_ReaTools JKK_Visualizer v2.0.11: optional 60/120 FPS C++ Native Engine ("JKK Visualizer (Engine)" in ReaPack), Windows OS Loopback mode for monitoring external system audio outside REAPER, live engine switcher, updated canvas/Living Fluid rendering, and submenu context menu.
+[KR] JKK_ReaTools JKK_Visualizer v2.0.11 최신 코드 반영: 60/120 FPS C++ 네이티브 엔진 지원(ReaPack에서 "JKK Visualizer (Engine)" 설치 시 활성화), REAPER 외부 소리(Windows 시스템 오디오 OS Loopback) 모니터링 지원, 실시간 엔진 전환, 최신 캔버스/Living Fluid 렌더링, 서브메뉴 컨텍스트 메뉴.]]></changelog>
+        <source main="main">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/JKK_Visualizer.lua</source>
+        <source type="effect" file="JKK_Visualizer.jsfx">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/JKK_Visualizer.jsfx</source>
+        <source file="Icons/JKK_Close.png">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/Icons/JKK_Close.png</source>
+        <source file="Icons/JKK_Nav_Left.png">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/Icons/JKK_Nav_Left.png</source>
+        <source file="Icons/JKK_Nav_Right.png">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/Icons/JKK_Nav_Right.png</source>
+        <source file="Icons/JKK_Settings.png">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/Icons/JKK_Settings.png</source>
+        <source file="Icons/Launcher_Visualizer.png">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/Icons/Launcher_Visualizer.png</source>
+        <source file="Modules/visualizer_chrome.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/Modules/visualizer_chrome.lua</source>
+        <source file="Modules/visualizer_colorblend.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/Modules/visualizer_colorblend.lua</source>
+        <source file="Modules/visualizer_dependencies.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/Modules/visualizer_dependencies.lua</source>
+        <source file="Modules/visualizer_monitor.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/Modules/visualizer_monitor.lua</source>
+        <source file="Modules/visualizer_theme_core.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/Modules/visualizer_theme_core.lua</source>
+        <source file="Modules/visualizer_update.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/Modules/visualizer_update.lua</source>
+        <source file="Modules/visualizer_update_worker.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/Modules/visualizer_update_worker.lua</source>
+        <source file="Modules/visualizer_view_size.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/Modules/visualizer_view_size.lua</source>
+        <source file="visualizer_canvas.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/visualizer_canvas.lua</source>
+        <source file="visualizer_livingfluid.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/visualizer_livingfluid.lua</source>
+        <source file="visualizer_theme.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/visualizer_theme.lua</source>
+        <source file="visualizer_window.lua">https://github.com/junkikim-sound/JKK_Visualizer/raw/0a8e99b3d72c72c4f07040fa3221a8cda43315e1/JKK_Visualizer/visualizer_window.lua</source>
+      </version>
     </reapack>
   </category>
   <metadata>
@@ -258,7 +306,7 @@ the ReaPack websit
 {\pard \ql \f0 \sa0 \li720 \fi-360 2.\tx360\tab Select Import/export... \u8594 ? Import repositories.\par}
 {\pard \ql \f0 \sa0 \li720 \fi-360 3.\tx360\tab Enter the following URL and click OK:\par}
 {\pard \ql \f0 \sa180 \li1440 \fi0 {\f1 https://raw.githubusercontent.com/junkikim-sound/JKK_Visualizer/master/index.xml}\par}
-{\pard \ql \f0 \sa0 \li720 \fi-360 4.\tx360\tab Install the {\b JKK_Visualizer} package. Upgrade {\b JKK_Visualizer Editor} too if you use its separate action or keyboard shortcut.\par}
+{\pard \ql \f0 \sa0 \li720 \fi-360 4.\tx360\tab Install the {\b JKK_Visualizer} package (and optionally {\b JKK Visualizer (Engine)} for 60/120 FPS native C++ rendering \u8212- restart REAPER after installing the engine). Upgrade {\b JKK_Visualizer Editor} too if you use its separate action or keyboard shortcut.\par}
 {\pard \ql \f0 \sa0 \li720 \fi-360 5.\tx360\tab Run {\b JKK_Visualizer} from the Actions list. Right-click the Visualizer and choose {\b Add JKK Visualizer...} to add its analysis effect to Monitoring FX.\par}
 {\pard \ql \f0 \sa0 \li720 \fi-360 6.\tx360\tab Play audio. To edit colors and presets, choose {\b Open Visualizer Editor} from the context menu or run the separate Editor action.\sa180\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 An existing JKK_Visualizer instance on the Master Track can stay in place. The Visualizer checks for it before adding a Monitoring FX instance. If you are upgrading from the earlier window, you may need to set its dock position again.\par}
@@ -303,6 +351,12 @@ tobokegao
 {\pard \ql \f0 \sa0 \li720 \fi-360 \endash \tx360\tab Two-column Momentary and Short-term LUFS separation, LUFS value size control, Goniometer improvements\sa180\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Layout & Dock\par}
 {\pard \ql \f0 \sa0 \li720 \fi-360 \endash \tx360\tab Vertical layout addition, drag-to-resize and drag-to-reorder modules, dock position memory\sa180\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 v2.0.11 (Dec 23, 2026)\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Synced Standalone JKK_Visualizer with the latest JKK_ReaTools v2.0.11 codebase.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Added optional {\b JKK Visualizer (Engine)} native C++ REAPER extension (Windows x64 Direct2D / macOS Universal CoreGraphics + CVDisplayLink) for true {\b 60 / 120 FPS} rendering outside REAPER's 30 Hz ReaScript limit.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Added {\b OS Loopback (External Audio)} support on Windows (via the Native Engine right-click menu) so you can visualize external system audio outside REAPER.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Added live engine switching ({\b New Engine} in Visualizer Editor) with automatic fallback to the 30 FPS ReaImGui renderer when the extension is not installed.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Updated canvas, Living Fluid Symbiote rendering, submenu context menus (Target FPS, LUFS Auto-Reset), and JSFX slider/gmem mapping.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 v2.0.0 (Dec 5, 2026)\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Rebuilt the standalone Visualizer with ReaImGui 0.10+, improved docking, and a View Size control. JKK Shared is no longer required.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Added the built-in Visualizer Editor for colors, fonts, and presets. The separate Editor action still opens the editor.\par}
