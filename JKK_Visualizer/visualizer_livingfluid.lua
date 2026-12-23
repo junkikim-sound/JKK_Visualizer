@@ -7,7 +7,7 @@ local CONFIG = {
     viscosity=4, field=1.8, impulse=58, kernel=0.245, threshold=0.36,
     rest_scale=0.5625, energy_growth=0.30, energy_pull=3.4,
     attack_rate=22, release_rate=4.5, depth_half=2.2,
-    resolution=168, lite_resolution=103, raster_extent=2.8,
+    resolution=96, lite_resolution=64, raster_extent=2.8, max_substeps=2,
 
     travel_soft_edge=0.90, travel_hard_edge=1.10, -- half-widths in solver units
     travel_corner_radius=0.34, -- radius of the outer rounded corners
@@ -177,27 +177,47 @@ local function step(s,bass,attack,release)
     end
     -- Equal and opposite finite-range forces. Dilute necks lose cohesion as neighbors separate.
     local reach=CONFIG.spacing*2.15
-    for i,p in ipairs(s.points) do
-        for j=i+1,#s.points do
-            local q=s.points[j]
-            local dx,dy=q.x-p.x,q.y-p.y
-            local d2=dx*dx+dy*dy
-            if d2<reach*reach then
-                local d=sqrt(max(d2,1e-10))
-                local weight=1-d/reach
-                local strain=d-CONFIG.spacing
-                local force=strain*(strain<0 and CONFIG.repulsion or CONFIG.cohesion)*weight/d
-                local fx=dx*force+(q.vx-p.vx)*CONFIG.viscosity*weight
-                local fy=dy*force+(q.vy-p.vy)*CONFIG.viscosity*weight
-                p.ax,p.ay=p.ax+fx,p.ay+fy
-                q.ax,q.ay=q.ax-fx,q.ay-fy
-                if CONFIG.enable_magnetic_tips and d<CONFIG.spacing*1.55 then
-                    p.neighbors,q.neighbors=p.neighbors+1,q.neighbors+1
-                    p.inward_x,p.inward_y=p.inward_x+dx,p.inward_y+dy
-                    q.inward_x,q.inward_y=q.inward_x-dx,q.inward_y-dy
+    local reach2=reach*reach
+    local inv_reach=1/reach
+    local spacing=CONFIG.spacing
+    local repulsion=CONFIG.repulsion
+    local cohesion=CONFIG.cohesion
+    local viscosity=CONFIG.viscosity
+    local tip_dist2=(spacing*1.55)^2
+    local enable_tips=CONFIG.enable_magnetic_tips
+    local pts=s.points
+    local n_pts=#pts
+    for i=1,n_pts-1 do
+        local p=pts[i]
+        local px,py,pvx,pvy=p.x,p.y,p.vx,p.vy
+        local pax,pay=p.ax,p.ay
+        for j=i+1,n_pts do
+            local q=pts[j]
+            local dx=q.x-px
+            if dx>-reach and dx<reach then
+                local dy=q.y-py
+                if dy>-reach and dy<reach then
+                    local d2=dx*dx+dy*dy
+                    if d2<reach2 then
+                        local d=sqrt(d2>1e-10 and d2 or 1e-10)
+                        local weight=1-d*inv_reach
+                        local strain=d-spacing
+                        local force=strain*(strain<0 and repulsion or cohesion)*weight/d
+                        local visc=viscosity*weight
+                        local fx=dx*force+(q.vx-pvx)*visc
+                        local fy=dy*force+(q.vy-pvy)*visc
+                        pax,pay=pax+fx,pay+fy
+                        q.ax,q.ay=q.ax-fx,q.ay-fy
+                        if enable_tips and d2<tip_dist2 then
+                            p.neighbors,q.neighbors=p.neighbors+1,q.neighbors+1
+                            p.inward_x,p.inward_y=p.inward_x+dx,p.inward_y+dy
+                            q.inward_x,q.inward_y=q.inward_x-dx,q.inward_y-dy
+                        end
+                    end
                 end
             end
         end
+        p.ax,p.ay=pax,pay
     end
     if CONFIG.enable_magnetic_tips then apply_magnetic_tips(s,dt) end
     local damping=exp(-1.3*dt)
@@ -221,10 +241,14 @@ function M.update(s,now,bass,attack,release)
     local elapsed=now-(s.last_update or now)
     s.last_update=now
     if elapsed<0 or elapsed>.35 then s.carry=0; return end
-    s.carry=s.carry+elapsed
-    while s.carry>=CONFIG.step do
-        step(s,1-exp(-max(0,bass)),attack,release)
+    local max_carry=CONFIG.step*CONFIG.max_substeps
+    s.carry=min(s.carry+elapsed,max_carry)
+    local energy=1-exp(-max(0,bass))
+    local steps=0
+    while s.carry>=CONFIG.step and steps<CONFIG.max_substeps do
+        step(s,energy,attack,release)
         s.carry=s.carry-CONFIG.step
+        steps=steps+1
     end
 end
 
@@ -234,8 +258,11 @@ local function update_palette(s, colors)
         local same=true
         for i=1,12 do if previous[i]~=colors[i] then same=false break end end
         if same then return end
+    else
+        previous={}
+        s.colors=previous
     end
-    s.colors=colors
+    for i=1,12 do previous[i]=colors[i] end
     -- Sample the theme colors from the outer layer to the inner layer.
     for i=0,255 do
         local depth=i/255
@@ -262,32 +289,57 @@ function M.draw(s,gfx,cx,cy,side,now,bass,attack,release,lite,colors)
     if not gfx.images[2] or gfx.images[2].w~=n then gfx.setimgdim(2,n,n) end
     update_palette(s,colors)
     local field=s.density
-    for i=1,n*n do field[i]=0 end
+    local nn=n*n
+    for i=1,nn do field[i]=0 end
+    local half_n=n*0.5
     local scale=n/CONFIG.raster_extent
     local h=CONFIG.kernel*scale
-    for _,p in ipairs(s.points) do
-        local x,y=n/2+p.x*scale,n/2+p.y*scale
-        for row=max(0,floor(y-h)),min(n-1,floor(y+h)) do
-            local dy=(row+.5-y)/h
-            for col=max(0,floor(x-h)),min(n-1,floor(x+h)) do
-                local dx=(col+.5-x)/h
-                local k=1-dx*dx-dy*dy
-                if k>0 then
-                    local i=row*n+col+1
-                    field[i]=field[i]+k*k*k
+    local inv_h=1/h
+    local pts=s.points
+    for idx=1,#pts do
+        local p=pts[idx]
+        local x,y=half_n+p.x*scale,half_n+p.y*scale
+        local r0=max(0,floor(y-h))
+        local r1=min(n-1,floor(y+h))
+        for row=r0,r1 do
+            local dy=(row+0.5-y)*inv_h
+            local dy2=dy*dy
+            if dy2<1 then
+                local span=sqrt(1-dy2)*h
+                local c0=max(0,floor(x-span))
+                local c1=min(n-1,floor(x+span))
+                local base=row*n+1
+                local rem=1-dy2
+                for col=c0,c1 do
+                    local dx=(col+0.5-x)*inv_h
+                    local k=rem-dx*dx
+                    if k>0 then
+                        local i=base+col
+                        field[i]=field[i]+k*k*k
+                    end
                 end
             end
         end
     end
     local img=gfx.images[2]
-    for i=1,n*n do
-        local depth=field[i]-CONFIG.threshold
-        if depth<=0 then img.pixels[i]=0 else
-            local ink=s.palette[floor(255*depth/(depth+CONFIG.depth_half))]
-            img.pixels[i]=(ink & 0xffffff00)|floor((ink & 255)*min(1,depth*h*.85))
+    local pixels=img.pixels
+    local palette=s.palette
+    local threshold=CONFIG.threshold
+    local depth_half=CONFIG.depth_half
+    local alpha_mul=h*0.85
+    for i=1,nn do
+        local depth=field[i]-threshold
+        if depth<=0 then
+            pixels[i]=0
+        else
+            local ink=palette[floor(255*depth/(depth+depth_half))]
+            local a_factor=depth*alpha_mul
+            if a_factor>1 then a_factor=1 end
+            pixels[i]=(ink & 0xffffff00)|floor((ink & 255)*a_factor)
         end
     end
     img.left,img.right=0,n-1
+    img.left2,img.right2=nil,nil
     gfx.set(1,1,1,1)
     -- Pad the texture for wider travel while retaining the same screen units per particle.
     local width=side*(CONFIG.rest_scale+CONFIG.energy_growth*s.fast)*CONFIG.raster_extent/2.4

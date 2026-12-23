@@ -1,11 +1,10 @@
 --========================================================
 -- @title JKK_Visualizer
 -- @author Junki Kim
--- @version 2.0.3
+-- @version 2.0.11
 -- @changelog
---   Prefetch fonts and draw with explicit font sizes to keep mixed-size text stable in ReaImGui.
---   Round LUFS text sizes to whole pixels and assign dedicated font slots.
---   Disable ReaImGui keyboard focus navigation on Visualizer windows and update notices.
+--   [EN] Synced with JKK_ReaTools JKK_Visualizer v2.0.11: optional 60/120 FPS C++ Native Engine ("JKK Visualizer (Engine)" in ReaPack), Windows OS Loopback mode for monitoring external system audio outside REAPER, live engine switcher, updated canvas/Living Fluid rendering, and submenu context menu.
+--   [KR] JKK_ReaTools JKK_Visualizer v2.0.11 최신 코드 반영: 60/120 FPS C++ 네이티브 엔진 지원(ReaPack에서 "JKK Visualizer (Engine)" 설치 시 활성화), REAPER 외부 소리(Windows 시스템 오디오 OS Loopback) 모니터링 지원, 실시간 엔진 전환, 최신 캔버스/Living Fluid 렌더링, 서브메뉴 컨텍스트 메뉴.
 -- @provides
 --   [effect] JKK_Visualizer.jsfx
 --   [nomain] Icons/JKK_Close.png
@@ -27,6 +26,7 @@
 --   [nomain] visualizer_window.lua
 -- @about
 --   Standalone audio visualizer for REAPER. Requires ReaImGui 0.10 or newer.
+--   Optionally install "JKK Visualizer (Engine)" from this repository for 60/120 FPS native C++ rendering.
 --   Run JKK_Visualizer and choose Add JKK Visualizer from its context menu.
 --   Open the editor from the context menu or the separate JKK_Visualizer Editor action.
 -- Huge thanks to Tobokegao (Japan) for helping update (to6okegao@gmail.com)
@@ -38,18 +38,38 @@ local boot = dofile(script_dir .. 'Modules/visualizer_dependencies.lua')
 if not boot.ready() then return end
 
 local SECTION = 'JKK_Visualizer'
+-- Engine switch (Editor "New Engine" checkbox) restarts this script in place:
+-- the running engine stops and this file is executed again in the same ReaScript
+-- instance, so the other engine starts without the user re-running the action.
+-- Each run gets a generation number; atexit handlers of superseded runs do nothing.
+-- (Kept in one table: the main chunk is close to Lua's 200-local limit.)
+JKK_VIS_GENERATION = (JKK_VIS_GENERATION or 0) + 1
+local EngineSwitch = {generation = JKK_VIS_GENERATION, script_path = debug.getinfo(1, 'S').source:sub(2)}
+function EngineSwitch.is_current_run() return EngineSwitch.generation == JKK_VIS_GENERATION end
+function EngineSwitch.native_pref() return reaper.GetExtState('JKK_Visualizer', 'UseNativeEngine') ~= '0' end
+function EngineSwitch.restart(theme)
+    -- Hand the live theme module over so an open Editor window stays open.
+    JKK_VIS_RELAUNCH_THEME = theme
+    local ok, err = pcall(dofile, EngineSwitch.script_path)
+    JKK_VIS_RELAUNCH_THEME = nil
+    if not ok then reaper.ShowConsoleMsg('JKK Visualizer: restart failed: ' .. tostring(err) .. '\n') end
+end
+
+-- 토글 액션: 실행 중에는 액션 State가 On, 다시 실행하면 창이 닫힘 (다중 인스턴스 방지)
 if reaper.set_action_options then reaper.set_action_options(1 | 4) end
 reaper.SetExtState(SECTION, 'StandaloneRunning', '2', false)
 reaper.atexit(function()
+    if not EngineSwitch.is_current_run() then return end
     reaper.DeleteExtState(SECTION, 'StandaloneRunning', false)
     reaper.DeleteExtState(SECTION, 'StandaloneOpenEditorUntil', false)
     if reaper.set_action_options then reaper.set_action_options(8) end
 end)
 
-reaper.gmem_attach('JKK_Visualizer_Mem')
+options = reaper.gmem_attach('JKK_Visualizer_Mem')
 local Updates = dofile(script_dir .. 'Modules/visualizer_update.lua')
 local Chrome = assert(loadfile(script_dir .. 'Modules/visualizer_chrome.lua'))(Updates)
-local JKK_Theme = assert(loadfile(script_dir .. 'visualizer_theme.lua'))(Chrome)
+local JKK_Theme = JKK_VIS_RELAUNCH_THEME or assert(loadfile(script_dir .. 'visualizer_theme.lua'))(Chrome)
+if not JKK_Theme then return end
 local Monitor = dofile(script_dir .. 'Modules/visualizer_monitor.lua')
 Updates.watch('visualizer', script_dir .. 'JKK_Visualizer.lua', {key='JKK_Visualizer/JKK_Visualizer.lua'})
 Updates.start()
@@ -57,6 +77,14 @@ Updates.start()
 local function add_monitor()
     local _, err = Monitor.ensure(reaper.EnumProjects(-1), true)
     if err then reaper.ShowMessageBox(err, 'JKK Visualizer', 0) end
+end
+
+local function check_standalone_editor_request()
+    local request = tonumber(reaper.GetExtState(SECTION, 'StandaloneOpenEditorUntil'))
+    if request and request >= reaper.time_precise() then
+        reaper.DeleteExtState(SECTION, 'StandaloneOpenEditorUntil', false)
+        JKK_Theme.OpenEditor()
+    end
 end
 
 -- Low CPU mode ("PerfLite", off by default; Editor checkbox / ExtState JKK_Visualizer/PerfLite = "1").
@@ -67,7 +95,176 @@ end
 PERF_LITE = (reaper.GetExtState("JKK_Visualizer", "PerfLite") == "1")
 local function read_perf_lite() PERF_LITE = (reaper.GetExtState("JKK_Visualizer", "PerfLite") == "1") end
 
-Chrome.set_theme(JKK_Theme)
+-- Native C++ Extension fast-path (60/120 FPS Direct2D on Windows, CoreGraphics+CVDisplayLink on macOS).
+-- Falls back seamlessly to the ReaImGui 30 FPS renderer when the extension is not installed or disabled.
+if type(reaper.JKK_Visualizer_Open) == 'function' and reaper.GetExtState('JKK_Visualizer', 'UseNativeEngine') ~= '0' then
+    local function sync_native_theme(force)
+        JKK_Theme.SyncVisualizer(force)
+        local cfg = JKK_Theme.GetConfig()
+        if type(reaper.JKK_Visualizer_SetFonts) == 'function' then
+            reaper.JKK_Visualizer_SetFonts(cfg.font_base_family or '', cfg.font_heading_family or '')
+        end
+    end
+
+    local item_exists_native
+    do
+        local cache_proj, cache_scc = nil, -1
+        local spans = {}
+        item_exists_native = function(pos)
+            local proj = reaper.EnumProjects and reaper.EnumProjects(-1) or 0
+            local scc = reaper.GetProjectStateChangeCount and reaper.GetProjectStateChangeCount(0) or -1
+            if proj ~= cache_proj or scc ~= cache_scc or scc < 0 then
+                local cnt = reaper.CountMediaItems(0)
+                for i = 0, cnt - 1 do
+                    local it = reaper.GetMediaItem(0, i)
+                    local ip = reaper.GetMediaItemInfo_Value(it, "D_POSITION")
+                    local il = reaper.GetMediaItemInfo_Value(it, "D_LENGTH")
+                    local span = spans[i + 1] or {}
+                    span.start_pos, span.end_pos = ip, ip + il
+                    spans[i + 1] = span
+                end
+                for i = #spans, cnt + 1, -1 do spans[i] = nil end
+                table.sort(spans, function(a, b) return a.start_pos < b.start_pos end)
+                local latest_end = -math.huge
+                for _, span in ipairs(spans) do
+                    latest_end = math.max(latest_end, span.end_pos)
+                    span.latest_end = latest_end
+                end
+                cache_proj, cache_scc = proj, scc
+            end
+            local first, last = 1, #spans
+            while first <= last do
+                local mid = (first + last) // 2
+                if spans[mid].start_pos <= pos then first = mid + 1 else last = mid - 1 end
+            end
+            return last > 0 and pos <= spans[last].latest_end
+        end
+    end
+
+    sync_native_theme(true)
+    if reaper.JKK_Visualizer_Open() then
+        sync_native_theme(true)
+        local has_loopback = type(reaper.JKK_Visualizer_SetLoopback) == 'function'
+            and type(reaper.JKK_Visualizer_PumpLoopback) == 'function'
+        local loopback_on = has_loopback and reaper.GetExtState('JKK_Visualizer', 'UseLoopback') == '1'
+        if loopback_on then
+            loopback_on = reaper.JKK_Visualizer_SetLoopback(true) == true
+        end
+        local mon_arr = reaper.new_array and reaper.new_array(32768) or nil
+        local mon_last_hb, mon_last_hb_t = nil, -1
+        local mon_last_idx = nil
+        local function pump_monitor_to_native()
+            if type(reaper.JKK_Visualizer_PushMonitorAudio) ~= 'function' or not mon_arr then return end
+            if type(reaper.gmem_attach) ~= 'function' then return end
+            reaper.gmem_attach('JKK_Visualizer_Mem')
+            if reaper.gmem_read(390000) ~= 1 then return end
+            local hb = reaper.gmem_read(390001)
+            if hb <= 0 then return end
+            reaper.gmem_write(390002, hb)
+            local now = reaper.time_precise()
+            if hb ~= mon_last_hb then
+                mon_last_hb = hb
+                mon_last_hb_t = now
+            end
+            if mon_last_hb_t < 0 or (now - mon_last_hb_t) > 0.6 then return end
+            local sr = reaper.gmem_read(1)
+            if sr < 8000 then sr = 48000 end
+            local buf_len = 100000
+            local wr = math.floor(reaper.gmem_read(0)) % buf_len
+            if mon_last_idx == nil then
+                mon_last_idx = wr
+                reaper.JKK_Visualizer_PushMonitorAudio(mon_arr, 0, sr)
+                return
+            end
+            local delta = (wr - mon_last_idx + buf_len) % buf_len
+            if delta > 16384 then delta = 16384 end
+            if delta > 0 then
+                local start_idx = (wr - delta + buf_len) % buf_len
+                mon_arr.resize(delta * 2)
+                for i = 0, delta - 1 do
+                    local slot = (start_idx + i) % buf_len
+                    mon_arr[i * 2 + 1] = reaper.gmem_read(10000 + slot)
+                    mon_arr[i * 2 + 2] = reaper.gmem_read(110000 + slot)
+                end
+                reaper.JKK_Visualizer_PushMonitorAudio(mon_arr, delta, sr)
+                mon_last_idx = wr
+            else
+                reaper.JKK_Visualizer_PushMonitorAudio(mon_arr, 0, sr)
+            end
+        end
+
+        local function native_companion()
+            if not reaper.JKK_Visualizer_IsOpen() then return end
+            if loopback_on then
+                reaper.JKK_Visualizer_PumpLoopback()
+            else
+                pump_monitor_to_native()
+            end
+            check_standalone_editor_request()
+            -- Draw the Editor every tick (also on the switch tick) so its ImGui context stays alive.
+            JKK_Theme.DrawEditor()
+            if not EngineSwitch.native_pref() then
+                reaper.JKK_Visualizer_Close()
+                EngineSwitch.restart(JKK_Theme) -- comes back up on the ReaImGui engine
+                return
+            end
+            if JKK_Theme.SyncVisualizer() then
+                local cfg = JKK_Theme.GetConfig()
+                if type(reaper.JKK_Visualizer_SetFonts) == 'function' then
+                    reaper.JKK_Visualizer_SetFonts(cfg.font_base_family or '', cfg.font_heading_family or '')
+                end
+            end
+
+            if type(reaper.JKK_Visualizer_SetLufsForceInf) == 'function' then
+                local check_no_item = reaper.GetExtState('JKK_Visualizer', 'LufsResetNoItemAtCursor') == '1'
+                local force_inf = check_no_item and not item_exists_native(reaper.GetPlayPosition())
+                reaper.JKK_Visualizer_SetLufsForceInf(force_inf)
+                if force_inf then
+                    reaper.gmem_write(30, 1)
+                    if type(reaper.JKK_Visualizer_SetParam) == 'function' then
+                        reaper.JKK_Visualizer_SetParam(30, 1)
+                    end
+                end
+            end
+
+            if type(reaper.JKK_Visualizer_PollAction) == 'function' then
+                while true do
+                    local ok, act = reaper.JKK_Visualizer_PollAction()
+                    if not ok or not act or act == '' then break end
+                    if act == 'open_editor' then
+                        JKK_Theme.OpenEditor()
+                    elseif act == 'add_monitor' then
+                        add_monitor()
+                    elseif act == 'toggle_loopback' and has_loopback then
+                        local want = not loopback_on
+                        loopback_on = reaper.JKK_Visualizer_SetLoopback(want) == true
+                        reaper.SetExtState('JKK_Visualizer', 'UseLoopback', loopback_on and '1' or '0', true)
+                    end
+                end
+            end
+
+            reaper.defer(native_companion)
+        end
+
+        reaper.atexit(function()
+            if not EngineSwitch.is_current_run() then return end
+            if loopback_on and has_loopback then
+                reaper.JKK_Visualizer_SetLoopback(false)
+            end
+            if reaper.JKK_Visualizer_IsOpen() then
+                reaper.JKK_Visualizer_Close()
+            end
+            JKK_Theme.CloseEditor()
+        end)
+        reaper.defer(native_companion)
+        return
+    end
+end
+
+if not reaper.ImGui_CreateImageFromSize or not reaper.ImGui_Image_SetPixels_Array then
+    reaper.ShowMessageBox('Install ReaImGui 0.10 or newer from ReaPack.','JKK Visualizer',0)
+    return
+end
 local Window=dofile(script_dir..'visualizer_window.lua').new(reaper,JKK_Theme,Chrome,
     dofile(script_dir..'visualizer_canvas.lua'))
 local gfx=Window.canvas
@@ -89,16 +286,15 @@ local lufs_was_below_threshold = false
 -- moment real processing resumes.
 local g_lufs_force_inf = false
 
-local symbiote_styles = {
-    {id='original', label='Original'},
-    {id='living_fluid', label='Living Fluid'},
-}
 local symbiote_style = reaper.GetExtState('JKK_Visualizer', 'SymbioteStyle')
 if symbiote_style == 'ferrofluid' then reaper.SetExtState('JKK_Visualizer','SymbioteStyle','living_fluid',true) end
 if symbiote_style ~= 'original' then symbiote_style = 'living_fluid' end
 local LivingFluid = dofile(script_dir .. 'visualizer_livingfluid.lua')
 local living = LivingFluid.new()
 
+-- Same layout and labels as the native engine's context menu (jkk_vis_win.cpp ShowContextMenu).
+local FPS_OPTIONS = {30, 15, 10, 6, 5}          -- this renderer runs on defer() and caps at 30 FPS
+local THRESHOLD_OPTIONS = {-70, -60, -50, -40}
 local function menu_items()
     local items = {
         {label='Vertical layout',checked=layout_mode==1,action=function()
@@ -110,44 +306,59 @@ local function menu_items()
         {label='Add JKK Visualizer...',action=add_monitor},
         {kind='view_size'},
         {kind='separator'},
-        {kind='disabled',label='LUFS Reset Setting'},
-        {label='Auto-reset: signal below threshold',checked=lufs_reset_threshold_enabled,action=function()
+    }
+
+    local fps = tonumber(reaper.GetExtState('JKK_Visualizer','TargetFps')) or 30
+    local fps_items = {}
+    for _, n in ipairs(FPS_OPTIONS) do
+        fps_items[#fps_items+1] = {label=n..' FPS',checked=(fps==n) or (n==30 and fps>30),action=function()
+            reaper.SetExtState('JKK_Visualizer','TargetFps',tostring(n),true)
+        end}
+    end
+    items[#items+1] = {kind='submenu',label='Target FPS',items=fps_items}
+
+    local lufs_items = {
+        {label='Threshold Reset',checked=lufs_reset_threshold_enabled,action=function()
             lufs_reset_threshold_enabled = not lufs_reset_threshold_enabled
             reaper.SetExtState('JKK_Visualizer','LufsResetThresholdEnabled',lufs_reset_threshold_enabled and '1' or '0',true)
         end},
-        {kind='slider',label='Threshold##lufs_reset_threshold',enabled=lufs_reset_threshold_enabled,
-            min=-90.0,max=-20.0,format='%.0f LUFS',
-            get=function() return lufs_reset_threshold_value end,
-            set=function(v)
-                lufs_reset_threshold_value = v
-                reaper.SetExtState('JKK_Visualizer','LufsResetThresholdValue',tostring(v),true)
-            end},
-        {label='Auto-reset: not playing',checked=lufs_reset_not_playing_enabled,action=function()
-            lufs_reset_not_playing_enabled = not lufs_reset_not_playing_enabled
-            reaper.SetExtState('JKK_Visualizer','LufsResetNotPlaying',lufs_reset_not_playing_enabled and '1' or '0',true)
-        end},
-        {label='Auto-reset: edit cursor moved',checked=lufs_reset_cursor_moved_enabled,action=function()
-            lufs_reset_cursor_moved_enabled = not lufs_reset_cursor_moved_enabled
-            reaper.SetExtState('JKK_Visualizer','LufsResetCursorMoved',lufs_reset_cursor_moved_enabled and '1' or '0',true)
-        end},
-        {label='Auto-reset: no item under playhead',checked=lufs_reset_no_item_enabled,action=function()
-            lufs_reset_no_item_enabled = not lufs_reset_no_item_enabled
-            reaper.SetExtState('JKK_Visualizer','LufsResetNoItemAtCursor',lufs_reset_no_item_enabled and '1' or '0',true)
-        end},
     }
-    items[#items + 1] = {kind='separator'}
-    items[#items + 1] = {kind='disabled',label='Symbiote style'}
-    for _, style in ipairs(symbiote_styles) do
-        items[#items + 1] = {label=style.label,checked=symbiote_style==style.id,action=function()
-            symbiote_style=style.id
-            reaper.SetExtState('JKK_Visualizer','SymbioteStyle',style.id,true)
+    for _, db in ipairs(THRESHOLD_OPTIONS) do
+        lufs_items[#lufs_items+1] = {label='  Threshold: '..db..' dB',
+            checked=math.floor(lufs_reset_threshold_value+0.5)==db,action=function()
+                lufs_reset_threshold_value = db
+                reaper.SetExtState('JKK_Visualizer','LufsResetThresholdValue',tostring(db),true)
+            end}
+    end
+    lufs_items[#lufs_items+1] = {kind='separator'}
+    lufs_items[#lufs_items+1] = {label='When not playing',checked=lufs_reset_not_playing_enabled,action=function()
+        lufs_reset_not_playing_enabled = not lufs_reset_not_playing_enabled
+        reaper.SetExtState('JKK_Visualizer','LufsResetNotPlaying',lufs_reset_not_playing_enabled and '1' or '0',true)
+    end}
+    lufs_items[#lufs_items+1] = {label='When cursor moves',checked=lufs_reset_cursor_moved_enabled,action=function()
+        lufs_reset_cursor_moved_enabled = not lufs_reset_cursor_moved_enabled
+        reaper.SetExtState('JKK_Visualizer','LufsResetCursorMoved',lufs_reset_cursor_moved_enabled and '1' or '0',true)
+    end}
+    lufs_items[#lufs_items+1] = {label='When no item at cursor',checked=lufs_reset_no_item_enabled,action=function()
+        lufs_reset_no_item_enabled = not lufs_reset_no_item_enabled
+        reaper.SetExtState('JKK_Visualizer','LufsResetNoItemAtCursor',lufs_reset_no_item_enabled and '1' or '0',true)
+    end}
+    items[#items+1] = {kind='submenu',label='LUFS Reset',items=lufs_items}
+
+    local sym_items = {}
+    for _, id in ipairs({'living_fluid', 'original'}) do
+        local label = id == 'living_fluid' and 'Living Fluid' or 'Original'
+        sym_items[#sym_items+1] = {label=label,checked=symbiote_style==id,action=function()
+            symbiote_style=id
+            reaper.SetExtState('JKK_Visualizer','SymbioteStyle',id,true)
         end}
     end
-    items[#items+1]={kind='separator'}
-    items[#items+1]={kind='disabled',label='Modules'}
+    items[#items+1] = {kind='submenu',label='Symbiote Style',items=sym_items}
+
+    local mod_items = {}
     for id,name in ipairs({'LUFS','Gonio','Symbiote','Scope','Spectrum','Spectrogram'}) do
         local module_id=id
-        items[#items+1]={label=name,checked=reaper.gmem_read(1150+id)==1,action=function()
+        mod_items[#mod_items+1]={label=name,checked=reaper.gmem_read(1150+id)==1,action=function()
             local active=reaper.gmem_read(1150+module_id)==1
             reaper.gmem_write(1150+module_id,active and 0 or 1)
             local values={}
@@ -155,19 +366,50 @@ local function menu_items()
             reaper.SetExtState('JKK_Visualizer','ModuleActive',table.concat(values,','),true)
         end}
     end
+    items[#items+1] = {kind='submenu',label='Modules',items=mod_items}
     return items
 end
 
 -- Returns true if any media item in the project covers the given time position.
-local function item_exists_at_position(pos)
-    local cnt = reaper.CountMediaItems(0)
-    for i = 0, cnt - 1 do
-        local it = reaper.GetMediaItem(0, i)
-        local ip = reaper.GetMediaItemInfo_Value(it, "D_POSITION")
-        local il = reaper.GetMediaItemInfo_Value(it, "D_LENGTH")
-        if pos >= ip and pos <= ip + il then return true end
+-- Sort by start and cache the latest end seen at each position so overlapping
+-- items on different tracks can be checked with one binary search.
+local item_exists_at_position
+do
+    local cache_proj, cache_scc = nil, -1
+    local spans = {}
+    item_exists_at_position = function(pos)
+        local proj = reaper.EnumProjects and reaper.EnumProjects(-1) or 0
+        local scc = reaper.GetProjectStateChangeCount and reaper.GetProjectStateChangeCount(0) or -1
+        if proj ~= cache_proj or scc ~= cache_scc or scc < 0 then
+            local cnt = reaper.CountMediaItems(0)
+            for i = 0, cnt - 1 do
+                local it = reaper.GetMediaItem(0, i)
+                local ip = reaper.GetMediaItemInfo_Value(it, "D_POSITION")
+                local il = reaper.GetMediaItemInfo_Value(it, "D_LENGTH")
+                local span = spans[i + 1] or {}
+                span.start_pos, span.end_pos = ip, ip + il
+                spans[i + 1] = span
+            end
+            for i = #spans, cnt + 1, -1 do spans[i] = nil end
+            table.sort(spans, function(a, b) return a.start_pos < b.start_pos end)
+            local latest_end = -math.huge
+            for _, span in ipairs(spans) do
+                latest_end = math.max(latest_end, span.end_pos)
+                span.latest_end = latest_end
+            end
+            cache_proj, cache_scc = proj, scc
+        end
+        local first, last = 1, #spans
+        while first <= last do
+            local mid = (first + last) // 2
+            if spans[mid].start_pos <= pos then
+                first = mid + 1
+            else
+                last = mid - 1
+            end
+        end
+        return last > 0 and pos <= spans[last].latest_end
     end
-    return false
 end
 
 -- Polled once per tick while the window is visible.
@@ -257,47 +499,47 @@ g_ui_drag = false
     local dot1_r, dot1_g, dot1_b, dot1_a = 006/255, 143/255, 195/255, 0.1
     local dot2_r, dot2_g, dot2_b, dot2_a = 006/255, 143/255, 195/255, 0.8
     local dot3_r, dot3_g, dot3_b, dot3_a = 227/255, 219/255, 142/255, 1.0
-    local gr_peak, gg_peak, gb_peak = 255/255, 000/255, 000/255
-        local gonio_peak_hold_time = 2.0
-        local gonio_max_peak_dots = 150
-        local gonio_peaks = {}
+    local gr_peak, gg_peak, gb_peak = 255/255, 000/255, 000/255      
+        local gonio_peak_hold_time = 2.0  
+        local gonio_max_peak_dots = 150   
+        local gonio_peaks = {} 
         local phase_smooth = 0
 
     -- Symbiote Color
     local sym1_r, sym1_g, sym1_b, sym1_a = 006/255, 143/255, 195/255, 0.1
     local sym2_r, sym2_g, sym2_b, sym2_a = 006/255, 143/255, 195/255, 0.8
     local sym3_r, sym3_g, sym3_b, sym3_a = 227/255, 219/255, 142/255, 1.0
-        local sym_points = 150
-        local sym_noise_speed = 5.0
-        local sym_size_ratio = 0.3
-        local sym_max_scale = 1.0
-        local sym_layers = 25
-        local sym_time_accum = 0
-        local s_bass_smooth = 0
-        local s_width_smooth = 0
-        local sym_spikiness = 0
+        local sym_points = 150       
+        local sym_noise_speed = 5.0  
+        local sym_size_ratio = 0.3   
+        local sym_max_scale = 1.0    
+        local sym_layers = 25        
+        local sym_time_accum = 0     
+        local s_bass_smooth = 0      
+        local s_width_smooth = 0     
+        local sym_spikiness = 0      
 
     -- Scope Color
     local scp1_r, scp1_g, scp1_b, scp1_a = 006/255, 143/255, 195/255, 0.1
     local scp2_r, scp2_g, scp2_b, scp2_a = 006/255, 143/255, 195/255, 0.8
     local scp3_r, scp3_g, scp3_b, scp3_a = 227/255, 219/255, 142/255, 1.0
-    local scope_speed = 0.1
+    local scope_speed = 0.1 
 
     -- Spectrum & Waterfall Color
     local sptr1_r, sptr1_g, sptr1_b, sptr1_a = 006/255, 143/255, 195/255, 0.1
     local sptr2_r, sptr2_g, sptr2_b, sptr2_a = 006/255, 143/255, 195/255, 0.8
     local sptr3_r, sptr3_g, sptr3_b, sptr3_a = 227/255, 219/255, 142/255, 1.0
     local peak_r, peak_g, peak_b, peak_a     = 180/255, 180/255, 180/255, 1.0
-        local peak_hold_time = 0.5
+        local peak_hold_time = 0.5  
         local spec_smooth_vals = {}
-        local spec_peaks = {}
+        local spec_peaks = {} 
         local spec_peak_times = {}
-        for i = 1, 4096 do
+        for i = 1, 4096 do 
             spec_smooth_vals[i] = -144
-            spec_peaks[i] = -144
+            spec_peaks[i] = -144 
             spec_peak_times[i] = 0
         end
-
+        
         -- Waterfall 전용 변수
         local waterfall_canvas_id = 1
         local w_cursor_idx = 0
@@ -323,7 +565,7 @@ g_ui_drag = false
 
         gfx.set(bg_r, bg_g, bg_b, bg_a)
         gfx.rect(x, y, w, h, 1)
-
+        
         -- MOMENTARY / SHORT-TERM side by side as two columns
         local unit_w = w / 2
         local m_cx = x + unit_w * 0.5
@@ -339,12 +581,17 @@ g_ui_drag = false
         gfx.setfont(1, g_font_name, base_label_size * g_font_scale)
         gfx.set(text_r, text_g, text_b, text_a)
         local m_label, s_label = "MOMENTARY", "SHORT-TERM"
-        local lw, label_row_height = gfx.measurestr(m_label)
+        local lw, lab_h = gfx.measurestr(m_label)
         local slw = gfx.measurestr(s_label)
         local column_text_width = unit_w - 6
         if math.max(lw, slw) > column_text_width then
             m_label, s_label = "MOM", "SHORT"
-            lw = gfx.measurestr(m_label)
+            lw, lab_h = gfx.measurestr(m_label)
+            slw = gfx.measurestr(s_label)
+        end
+        if math.max(lw, slw) > column_text_width then
+            m_label, s_label = "M", "S"
+            lw, lab_h = gfx.measurestr(m_label)
             slw = gfx.measurestr(s_label)
         end
         local label_y = y + 6
@@ -353,7 +600,7 @@ g_ui_drag = false
         -- text made the LUFS numbers visibly jump between two sizes whenever the
         -- panel width hovered right at the fit threshold (common on docked windows,
         -- where REAPER can report the client width off by a pixel frame to frame).
-        local avail_top = label_y + label_row_height + 2
+        local avail_top = label_y + lab_h + 2
         if math.max(lw, slw) <= column_text_width then
             gfx.x, gfx.y = m_cx - lw * 0.5, label_y
             gfx.drawstr(m_label)
@@ -409,7 +656,7 @@ g_ui_drag = false
         if gfx.mouse_cap == 1 and not g_ui_drag then
             if gfx.mouse_x >= x and gfx.mouse_x <= x + w and
                gfx.mouse_y >= y + 24 and gfx.mouse_y <= y + h then
-                reaper.gmem_write(30, 1)
+                reaper.gmem_write(30, 1) 
                 gfx.set(1, 1, 1, 0.15)
                 gfx.rect(x, y, w, h, 1)
             end
@@ -419,79 +666,86 @@ g_ui_drag = false
     function draw_gonio(x, y, w, h, gain)
         local srate = reaper.gmem_read(1)
         if srate <= 0 then srate = 44100 end
-
-        local base_trail = 2000 * (srate / 44100)
-        local trail_len = math.floor(base_trail / (g_signal_release / 2))
+        
+        local base_trail = 2000 * (srate / 44100) 
+        local rel_denom = math.max(0.05, g_signal_release * 0.5)
+        local trail_len = math.min(buf_len - 1, math.max(1, math.floor(base_trail / rel_denom)))
 
         local is_hover = (gfx.mouse_x >= x and gfx.mouse_x <= x + w and
                           gfx.mouse_y >= y and gfx.mouse_y <= y + h)
         if is_hover then
-            trail_len = trail_len * 3
+            trail_len = math.min(buf_len - 1, trail_len * 3)
         end
 
         local cx, cy = x + w * 0.5, y + h * 0.45
         local dim_limit = math.min(w, h)
         local guide_size = dim_limit * 0.37
-        local dot_size = dim_limit * 0.25 * gain
-        local now = reaper.time_precise()
+        local dot_size = dim_limit * 0.25 * math.max(0, gain)
+        local now = reaper.time_precise()            
 
-        local true_zero_limit = 1.0
-        local visual_limit = guide_size / (2 * dot_size)
+        local true_zero_limit = 1.0 
+        local safe_dot_size = math.max(1e-6, dot_size)
+        local visual_limit = guide_size / (2 * safe_dot_size)
+        local inv_visual_limit = (dot_size > 1e-6 and visual_limit > 1e-9) and (1.0 / visual_limit) or 0.0
 
         gfx.set(line_r, line_g, line_b, line_a * 3 / 2)
         gfx.line(cx - guide_size, cy - guide_size, cx + guide_size, cy + guide_size)
-        gfx.line(cx + guide_size, cy - guide_size, cx - guide_size, cy + guide_size)
+        gfx.line(cx + guide_size, cy - guide_size, cx - guide_size, cy + guide_size)            
 
-        local write_idx = reaper.gmem_read(0)
+        local write_idx = math.floor(reaper.gmem_read(0)) % buf_len
 
-        local gonio_stride = PERF_LITE and 4 or 2
+        local max_points = PERF_LITE and 1000 or 2000
+        local base_stride = PERF_LITE and 4 or 2
+        local gonio_stride = math.max(base_stride, math.ceil(trail_len / max_points))
+        local inv_trail_len = 1.0 / math.max(1, trail_len)
+        local inv_mid = 1.0 / math.max(1e-6, midpoint)
+        local inv_1_mid = 1.0 / math.max(1e-6, 1.0 - midpoint)
+        local sum_lr, sum_ll, sum_rr = 0.0, 0.0, 0.0
+        local exp = 0.8
+
         for i = 0, trail_len, gonio_stride do
             local idx = (write_idx - i - 1) % buf_len
-            local l, r = reaper.gmem_read(10000 + idx), reaper.gmem_read(110000 + idx)
+            local l = reaper.gmem_read(10000 + idx)
+            local r = reaper.gmem_read(110000 + idx)
 
-            local exp = 0.8
-            local l_scaled = (l >= 0 and 1 or -1) * (math.abs(l) ^ exp)
-            local r_scaled = (r >= 0 and 1 or -1) * (math.abs(r) ^ exp)
+            sum_lr = sum_lr + l * r
+            sum_ll = sum_ll + l * l
+            sum_rr = sum_rr + r * r
 
-            local peak_intensity = math.max(math.abs(l), math.abs(r))
+            local abs_l = math.abs(l)
+            local abs_r = math.abs(r)
+            local l_scaled = (l >= 0 and 1 or -1) * (abs_l ^ exp)
+            local r_scaled = (r >= 0 and 1 or -1) * (abs_r ^ exp)
 
-            if peak_intensity >= true_zero_limit and #gonio_peaks < gonio_max_peak_dots then
-                local l_p_scaled = (l >= 0 and 1 or -1) * (math.abs(l) ^ exp)
-                local r_p_scaled = (r >= 0 and 1 or -1) * (math.abs(r) ^ exp)
-
-                local cl = math.max(-visual_limit, math.min(visual_limit, l_p_scaled))
-                local cr = math.max(-visual_limit, math.min(visual_limit, r_p_scaled))
-                local px, py = cx + (cr - cl) * dot_size, cy - (cr + cl) * dot_size
-                table.insert(gonio_peaks, {px = px, py = py, time = now})
-            end
-
-            local t = math.min(1.0, peak_intensity / visual_limit)
-            local gonio_r, gonio_g, gonio_b, gonio_a
-
-            if t < midpoint then
-                local local_t = t / midpoint
-                local curve = local_t ^ steepness
-                gonio_r = dot1_r + (dot2_r - dot1_r) * curve
-                gonio_g = dot1_g + (dot2_g - dot1_g) * curve
-                gonio_b = dot1_b + (dot2_b - dot1_b) * curve
-                gonio_a = dot1_a + (dot2_a - dot1_a) * curve
-            else
-                local local_t = (t - midpoint) / (1 - midpoint)
-                local curve = local_t ^ steepness
-                gonio_r = dot2_r + (dot3_r - dot2_r) * curve
-                gonio_g = dot2_g + (dot3_g - dot2_g) * curve
-                gonio_b = dot2_b + (dot3_b - dot2_b) * curve
-                gonio_a = dot2_a + (dot3_a - dot2_a) * curve
-            end
-
+            local peak_intensity = abs_l > abs_r and abs_l or abs_r
             local cl = math.max(-visual_limit, math.min(visual_limit, l_scaled))
             local cr = math.max(-visual_limit, math.min(visual_limit, r_scaled))
             local px, py = cx + (cr - cl) * dot_size, cy - (cr + cl) * dot_size
 
-            gfx.set(gonio_r, gonio_g, gonio_b, (1 - (i / trail_len)))
+            if peak_intensity >= true_zero_limit and #gonio_peaks < gonio_max_peak_dots then
+                gonio_peaks[#gonio_peaks + 1] = {px = px, py = py, time = now}
+            end
+
+            local t = math.min(1.0, peak_intensity * inv_visual_limit)
+            local gonio_r, gonio_g, gonio_b
+
+            if t < midpoint then
+                local curve = (t * inv_mid) ^ steepness
+                gonio_r = dot1_r + (dot2_r - dot1_r) * curve
+                gonio_g = dot1_g + (dot2_g - dot1_g) * curve
+                gonio_b = dot1_b + (dot2_b - dot1_b) * curve
+            else
+                local curve = ((t - midpoint) * inv_1_mid) ^ steepness
+                gonio_r = dot2_r + (dot3_r - dot2_r) * curve
+                gonio_g = dot2_g + (dot3_g - dot2_g) * curve
+                gonio_b = dot2_b + (dot3_b - dot2_b) * curve
+            end
+
+            local trail_a = math.max(0.0, 1.0 - (i * inv_trail_len))
+            gfx.set(gonio_r, gonio_g, gonio_b, trail_a)
             gfx.x, gfx.y = px, py
-            gfx.setpixel(gonio_r, gonio_g, gonio_b)
-        end
+            gfx.setpixel(gonio_r, gonio_g, gonio_b, trail_a)
+        end            
 
         for i = #gonio_peaks, 1, -1 do
             local p = gonio_peaks[i]
@@ -499,23 +753,17 @@ g_ui_drag = false
                 table.remove(gonio_peaks, i)
             else
                 gfx.set(gr_peak, gg_peak, gb_peak, 1.0)
-                gfx.rect(p.px - 1, p.py - 1, 2, 2)
+                gfx.rect(p.px - 1, p.py - 1, 2, 2) 
             end
         end
 
-        local idx = (write_idx - 1) % buf_len
-        local l = reaper.gmem_read(10000 + idx)
-        local r = reaper.gmem_read(110000 + idx)
-
-        local dot_product = l * r
-        local mag_l = l * l
-        local mag_r = r * r
-        local denom = math.sqrt(mag_l * mag_r)
-
+        local denom = math.sqrt(sum_ll * sum_rr)
         local current_phase = 0
-        if denom > 0.000001 then current_phase = dot_product / denom end
+        if denom > 0.000001 then
+            current_phase = math.max(-1.0, math.min(1.0, sum_lr / denom))
+        end
 
-        phase_smooth = phase_smooth + (current_phase - phase_smooth) * 0.1
+        phase_smooth = phase_smooth + (current_phase - phase_smooth) * 0.1            
 
         -- Phase bar: match the guide width and align to the bottom edge
         local bar_h = 4
@@ -525,20 +773,20 @@ g_ui_drag = false
 
         gfx.set(line_r, line_g, line_b, line_a)
         gfx.rect(bar_x, bar_y, bar_w, bar_h, 0)
-        gfx.line(bar_x + bar_w * 0.5, bar_y - 2, bar_x + bar_w * 0.5, bar_y + bar_h + 2)
+        gfx.line(bar_x + bar_w * 0.5, bar_y - 2, bar_x + bar_w * 0.5, bar_y + bar_h + 2)            
 
         local indicator_x = bar_x + (bar_w * 0.5) + (phase_smooth * (bar_w * 0.5))
 
         if phase_smooth >= 0 then
-            gfx.set(dot2_r, dot2_g, dot2_b, 0.8)
+            gfx.set(dot2_r, dot2_g, dot2_b, 0.8) 
         else
-            gfx.set(1, 0, 0, 0.8)
-        end
+            gfx.set(1, 0, 0, 0.8) 
+        end            
 
         gfx.rect(indicator_x - 1, bar_y - 2, 3, bar_h + 4, 1)
 
-        gfx.setfont(1, g_font_name, (base_title_size - 4) * g_font_scale)
-        local label_padding = 5
+        gfx.setfont(1, g_font_name, (base_title_size - 4) * g_font_scale) 
+        local label_padding = 5 
 
         local tw_minus, th_minus = gfx.measurestr("-1")
         gfx.x = bar_x - tw_minus - label_padding
@@ -550,121 +798,114 @@ g_ui_drag = false
         gfx.y = bar_y + (bar_h * 1) - (th_plus * 0.5)
         gfx.drawstr("+1")
 
-        gfx.set(line_r, line_g, line_b, line_a)
+        gfx.set(text_r, text_g, text_b, text_a)
         gfx.setfont(1, g_font_name, base_title_size * g_font_scale)
         gfx.x, gfx.y = x + 5, y + 5
         gfx.drawstr("Gonio")
     end
 
+    local sym_fluid_colors = {0,0,0,0, 0,0,0,0, 0,0,0,0}
+    local sym_shape_dx, sym_shape_dy = {}, {}
     function draw_symbiote(x, y, w, h, gain)
         if math.min(w, h) <= 10 then return end
-        local sym_points = PERF_LITE and 90 or sym_points
+        local pts_count = PERF_LITE and 64 or 96
+        local layers_count = PERF_LITE and 10 or 14
         local base_attack = 0.3
         local base_release = 0.3
 
         local sym_base_radius = math.min(w, h) * 0.45 * sym_size_ratio
         local fixed_cx, fixed_cy = x + w * 0.5, y + h * 0.5
-
+        
         local time = reaper.time_precise()
         local drift_radius = 10.0
-        local drift_speed = 0.7
-
-        local drift_x = math.sin(time * drift_speed) * drift_radius
+        local drift_speed = 0.7   
+        
+        local drift_x = math.sin(time * drift_speed) * drift_radius 
                       + math.cos(time * drift_speed * 1.3) * (drift_radius * 0.5)
-        local drift_y = math.cos(time * drift_speed * 0.8) * drift_radius
+        local drift_y = math.cos(time * drift_speed * 0.8) * drift_radius 
                       + math.sin(time * drift_speed * 1.7) * (drift_radius * 0.5)
 
         local cx, cy = fixed_cx + drift_x, fixed_cy + drift_y
-
-        local write_idx = reaper.gmem_read(0)
+        
+        local write_idx = math.floor(reaper.gmem_read(0)) % buf_len
         local idx = (write_idx - 1) % buf_len
         local l = reaper.gmem_read(10000 + idx)
         local r = reaper.gmem_read(110000 + idx)
-
+        
         local target_vol = (math.abs(l) + math.abs(r)) * 0.5 * gain
         local target_width = math.abs(l - r) * gain
         s_width_smooth = s_width_smooth + (target_width - s_width_smooth) * 0.1
 
         local bass_sum = 0
-        for k = 2, 16 do
+        for k = 2, 16 do 
             bass_sum = bass_sum + reaper.gmem_read(300000 + k)
         end
         local current_bass = (bass_sum / 16) * gain * 0.032
         local size_attack = base_attack * g_signal_attack
         local size_release = base_release * g_signal_release
-
+        
         local smoothing = (current_bass > s_bass_smooth) and size_attack or size_release
         s_bass_smooth = s_bass_smooth + (current_bass - s_bass_smooth) * smoothing
-
+        
         local spike_raw = 0
         if current_bass > 1.7 then spike_raw = (current_bass - 0.25) * 2 end
         spike_raw = math.min(0.5, spike_raw)
 
-        local spike_attack = size_attack * 1.5
+        local spike_attack = size_attack * 1.5 
         local spike_release = size_release * 1.0
 
         local spike_smoothing = (spike_raw > sym_spikiness) and spike_attack or spike_release
         sym_spikiness = sym_spikiness + (spike_raw - sym_spikiness) * math.min(1.0, spike_smoothing)
 
-        local cur_time = reaper.time_precise()
-        if not last_time then last_time = cur_time end
-        local delta = cur_time - last_time
+        local cur_time = time
+        if not sym_fluid_colors.last_time then sym_fluid_colors.last_time = cur_time end
+        local delta = math.max(0, math.min(0.1, cur_time - sym_fluid_colors.last_time))
         sym_time_accum = sym_time_accum + delta * (0.3 + target_vol * 12.0)
-        last_time = cur_time
+        sym_fluid_colors.last_time = cur_time
 
         local max_allowed_r = (math.min(w, h) * 0.5) - 5
         local raw_r_dyn = sym_base_radius * (1 + s_bass_smooth * 0.5)
 
-        local shape_points = {}
         local stretch = 1.0 + (s_width_smooth * 2.0)
 
         if symbiote_style == 'living_fluid' then
+            sym_fluid_colors[1], sym_fluid_colors[2], sym_fluid_colors[3], sym_fluid_colors[4] = sym1_r, sym1_g, sym1_b, sym1_a
+            sym_fluid_colors[5], sym_fluid_colors[6], sym_fluid_colors[7], sym_fluid_colors[8] = sym2_r, sym2_g, sym2_b, sym2_a
+            sym_fluid_colors[9], sym_fluid_colors[10], sym_fluid_colors[11], sym_fluid_colors[12] = sym3_r, sym3_g, sym3_b, sym3_a
             LivingFluid.draw(living, gfx, fixed_cx, fixed_cy, math.min(w,h), time,
-                current_bass, g_signal_attack, g_signal_release, PERF_LITE, {
-                    sym1_r,sym1_g,sym1_b,sym1_a, sym2_r,sym2_g,sym2_b,sym2_a,
-                    sym3_r,sym3_g,sym3_b,sym3_a})
-            gfx.set(line_r, line_g, line_b, line_a)
+                current_bass, g_signal_attack, g_signal_release, PERF_LITE, sym_fluid_colors)
+            gfx.set(text_r, text_g, text_b, text_a)
             gfx.x, gfx.y = x+5, y+5
             gfx.drawstr("Symbiote")
             return
         end
-        for i = 0, sym_points do
-            local angle = (i / sym_points) * 2 * math.pi
+        local two_pi_over_n = (2 * math.pi) / pts_count
+        for i = 0, pts_count do
+            local angle = i * two_pi_over_n
             local n1 = math.sin(angle * 3 + sym_time_accum * sym_noise_speed)
             local n2 = math.cos(angle * 5 - sym_time_accum * (sym_noise_speed * 0.2))
             local wobble = (n1 + n2) * 0.12
             local spike = math.sin(angle * 8 + sym_time_accum) * sym_spikiness * 0.3
             local r_final = raw_r_dyn * (1 + wobble + spike)
-
+            
             local dx = math.cos(angle) * r_final * stretch
             local dy = math.sin(angle) * r_final * stretch
-
+            
             local abs_dx = dx + drift_x
             local abs_dy = dy + drift_y
             local dist_from_fixed = math.sqrt(abs_dx*abs_dx + abs_dy*abs_dy)
 
             if dist_from_fixed > max_allowed_r then
                 local scale = max_allowed_r / dist_from_fixed
-                local constrained_abs_dx = abs_dx * scale
-                local constrained_abs_dy = abs_dy * scale
-                dx = constrained_abs_dx - drift_x
-                dy = constrained_abs_dy - drift_y
+                dx = abs_dx * scale - drift_x
+                dy = abs_dy * scale - drift_y
             end
-            shape_points[i] = { dx = dx, dy = dy }
+            sym_shape_dx[i] = dx
+            sym_shape_dy[i] = dy
         end
-
-        local function outline(scale)
-            local previous = shape_points[0]
-            for i = 1, sym_points do
-                local point = shape_points[i]
-                gfx.line(cx + previous.dx * scale, cy + previous.dy * scale,
-                    cx + point.dx * scale, cy + point.dy * scale)
-                previous = point
-            end
-        end
-
-        for j = sym_layers, 1, -1 do
-            local layer_t = j / sym_layers
+        
+        for j = layers_count, 1, -1 do
+            local layer_t = j / layers_count
             local cur_r, cur_g, cur_b, cur_a
             if layer_t < midpoint then
                 local local_t = (layer_t / midpoint) ^ steepness
@@ -680,25 +921,27 @@ g_ui_drag = false
                 cur_a = sym2_a + (sym3_a - sym2_a) * local_t
             end
             gfx.set(cur_r, cur_g, cur_b, cur_a)
-            local first_x, first_y, prev_x, prev_y
-            for i = 0, sym_points do
-                local p = shape_points[i]
-                local px, py = cx + p.dx * layer_t, cy + p.dy * layer_t
-                if i==0 then first_x,first_y=px,py; prev_x,prev_y=px,py else gfx.triangle(cx,cy,prev_x,prev_y,px,py); prev_x,prev_y=px,py end
+            local first_x = cx + sym_shape_dx[0] * layer_t
+            local first_y = cy + sym_shape_dy[0] * layer_t
+            local prev_x, prev_y = first_x, first_y
+            for i = 1, pts_count do
+                local px, py = cx + sym_shape_dx[i] * layer_t, cy + sym_shape_dy[i] * layer_t
+                gfx.triangle(cx, cy, prev_x, prev_y, px, py)
+                prev_x, prev_y = px, py
             end
             gfx.triangle(cx, cy, prev_x, prev_y, first_x, first_y)
         end
 
         gfx.set(sym3_r, sym3_g, sym3_b, 1.0)
-        outline(1)
-        local pp = shape_points[0]
-        for i = 1, sym_points do
-            local cp = shape_points[i]
-            gfx.line(cx+pp.dx, cy+pp.dy+1, cx+cp.dx, cy+cp.dy+1)
-            pp = cp
+        local prev_dx, prev_dy = sym_shape_dx[0], sym_shape_dy[0]
+        for i = 1, pts_count do
+            local cur_dx, cur_dy = sym_shape_dx[i], sym_shape_dy[i]
+            gfx.line(cx + prev_dx, cy + prev_dy, cx + cur_dx, cy + cur_dy)
+            gfx.line(cx + prev_dx, cy + prev_dy + 1, cx + cur_dx, cy + cur_dy + 1)
+            prev_dx, prev_dy = cur_dx, cur_dy
         end
 
-        gfx.set(line_r, line_g, line_b, line_a)
+        gfx.set(text_r, text_g, text_b, text_a)
         gfx.x, gfx.y = x + 5, y + 5
         gfx.drawstr("Symbiote")
     end
@@ -707,12 +950,12 @@ g_ui_drag = false
     local scope_stream
     function draw_scope(x, y, w, h, zoom)
         local cy = y + h * 0.5
-
-        local is_hover = (gfx.mouse_x >= x and gfx.mouse_x <= x + w and
+        
+        local is_hover = (gfx.mouse_x >= x and gfx.mouse_x <= x + w and 
                           gfx.mouse_y >= y and gfx.mouse_y <= y + h)
         local is_user_frozen = is_hover and (gfx.mouse_cap & 1 == 1) and not g_ui_drag
         local is_frozen = is_user_frozen or g_is_standby
-
+        
         local srate = reaper.gmem_read(1)
         if srate <= 0 then srate = 44100 end
         local scope_speed_scaled = (is_hover and 0.3 or scope_speed) * (srate / 44100)
@@ -736,7 +979,9 @@ g_ui_drag = false
         local stream = scope_stream
         local end_sample = reset and write_idx
             or stream.absolute + (write_idx - stream.index) % buf_len
-        for sample = stream.absolute, end_sample - 1 do
+        local span = end_sample - stream.absolute
+        local sample_stride = span > 4096 and math.max(1, math.floor(span / 4096)) or 1
+        for sample = stream.absolute, end_sample - 1, sample_stride do
             local bucket_id = math.floor(sample / samples_per_column)
             local slot = bucket_id % (columns + 2)
             local bucket = stream.buckets[slot]
@@ -746,8 +991,8 @@ g_ui_drag = false
                 bucket.id,bucket.min,bucket.max = bucket_id,value,value
                 stream.buckets[slot] = bucket
             else
-                bucket.min = math.min(bucket.min, value)
-                bucket.max = math.max(bucket.max, value)
+                if value < bucket.min then bucket.min = value end
+                if value > bucket.max then bucket.max = value end
             end
         end
         stream.absolute,stream.index,stream.time = end_sample,write_idx,now
@@ -771,16 +1016,16 @@ g_ui_drag = false
             local point = scope_snapshot[m]
             local max_v, min_v = point.max, point.min
             local abs_peak = math.max(math.abs(max_v), math.abs(min_v))
-
+            
             local draw_max = max_v * zoom * 0.5
             local draw_min = min_v * zoom * 0.5
-
+            
             local y_top = cy - (draw_max * h)
             local y_bottom = cy - (draw_min * h)
-
+            
             y_top = math.max(y, math.min(y + h, y_top))
             y_bottom = math.max(y, math.min(y + h, y_bottom))
-
+            
             local t = math.min(1.0, abs_peak * zoom)
             local local_t = t ^ steepness
             local scp_r, scp_g, scp_b, scp_a
@@ -800,7 +1045,7 @@ g_ui_drag = false
                 scp_b = scp2_b + (scp3_b - scp2_b) * curve
                 scp_a = scp2_a + (scp3_a - scp2_a) * curve
             end
-
+            
             gfx.set(scp_r, scp_g, scp_b, scp_a)
 
             if math.abs(y_bottom - y_top) < 1 then
@@ -809,8 +1054,8 @@ g_ui_drag = false
                 gfx.line(x + m, y_top, x + m, y_bottom)
             end
         end
-
-        gfx.set(line_r, line_g, line_b, line_a)
+        
+        gfx.set(text_r, text_g, text_b, text_a)
         gfx.x, gfx.y = x + 5, y + 5
         gfx.drawstr("Scope")
 
@@ -822,24 +1067,28 @@ g_ui_drag = false
         end
     end
 
+    local NOTE_NAMES = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}
+    local LOG10_20 = 20 / math.log(10)
+    local SPEC_FREQS = {100, 1000, 10000}
+    local SPEC_LABELS = {"100", "1k", "10k"}
     local function freq_to_note(freq)
         if freq <= 0 then return "N/A" end
         local n = 12 * (math.log(freq / 440, 2)) + 69
         local midi_int = math.floor(n + 0.5)
-        local names = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}
         local note_idx = (midi_int % 12) + 1
         local octave = math.floor(midi_int / 12) - 1
-        return names[note_idx] .. octave
+        return NOTE_NAMES[note_idx] .. octave
     end
 
-    local spectrum_columns, spectrum_srate
+    local spectrum_columns, spectrum_srate, spectrum_fftsize
+    local spec_k1, spec_k2, spec_kfrac = {}, {}, {}
     function draw_spectrum(x, y, w, h, ceil, floor)
-        local base_area_decay = 2.0
-        local base_peak_decay = 1.0
+        local base_area_decay = 2.0 
+        local base_peak_decay = 1.0 
         local area_decay_rate = base_area_decay * g_signal_release
         local peak_decay_rate = base_peak_decay * g_signal_release
-
-        local is_hover = (gfx.mouse_x >= x and gfx.mouse_x <= x + w and
+        
+        local is_hover = (gfx.mouse_x >= x and gfx.mouse_x <= x + w and 
                       gfx.mouse_y >= y and gfx.mouse_y <= y + h)
         local is_user_frozen = is_hover and (gfx.mouse_cap & 1 == 1) and not g_ui_drag
         local is_frozen = is_user_frozen or g_is_standby
@@ -849,47 +1098,64 @@ g_ui_drag = false
 
         local range = ceil - floor
         local srate = reaper.gmem_read(1)
-        if srate == 0 then srate = 48000 end
+        if srate <= 0 then srate = 48000 end
         local now = reaper.time_precise()
         local target_max_hz = 48000
-        -- Only bins 0..2047 are published by the Visualizer FX (no mirrored spectrum).
+        -- Only bins 0..2047 are published by JKK Monitor (no mirrored spectrum).
         local max_k = math.min(fft_bins - 1, target_max_hz * fft_size / srate)
         local k_max_log = math.log(max_k)
-
+        
         gfx.set(line_r, line_g, line_b, line_a)
-
+        
         local pox, poy = x, y + h
         -- One solid, background-composited column per screen pixel. Independent
         -- antialiased translucent triangles leave dark seams at their shared edges.
         local columns = math.max(1, math.ceil(w))
-        if columns ~= spectrum_columns or srate ~= spectrum_srate then
+        if columns ~= spectrum_columns or srate ~= spectrum_srate or fft_size ~= spectrum_fftsize then
             spec_smooth_vals, spec_peaks, spec_peak_times = {}, {}, {}
-            spectrum_columns, spectrum_srate = columns, srate
+            spec_k1, spec_k2, spec_kfrac = {}, {}, {}
+            for px = 0, columns - 1 do
+                local k = math.exp(((px + 0.5) / columns) * k_max_log)
+                local k_int = math.floor(k)
+                local k_idx = px + 1
+                spec_k1[k_idx] = 300000 + k_int
+                spec_k2[k_idx] = 300000 + math.min(fft_bins - 1, k_int + 1)
+                spec_kfrac[k_idx] = k - k_int
+            end
+            spectrum_columns, spectrum_srate, spectrum_fftsize = columns, srate, fft_size
         end
+        local inv_range = 1.0 / range
+        local inv_mid = 1.0 / math.max(1e-6, midpoint)
+        local inv_1_mid = 1.0 / math.max(1e-6, 1.0 - midpoint)
+        local attack_coef = math.min(1.0, 0.8 * g_signal_attack)
+        local last_k1, last_mag1 = nil, 0
+        local last_k2, last_mag2 = nil, 0
         for px = 0, columns - 1 do
-            local k = math.exp(((px + 0.5) / columns) * k_max_log)
-            local k_int = math.floor(k)
-            local k_frac = k - k_int
-
             local k_idx = px + 1
+            local k1, k2 = spec_k1[k_idx], spec_k2[k_idx]
+            local mag1
+            if k1 == last_k1 then mag1 = last_mag1
+            elseif k1 == last_k2 then mag1 = last_mag2
+            else mag1 = reaper.gmem_read(k1) end
+            local mag2
+            if k2 == last_k2 then mag2 = last_mag2
+            elseif k2 == k1 then mag2 = mag1
+            else mag2 = reaper.gmem_read(k2) end
+            last_k1, last_mag1, last_k2, last_mag2 = k1, mag1, k2, mag2
+            local mag = mag1 + (mag2 - mag1) * spec_kfrac[k_idx]
 
-            local mag1 = reaper.gmem_read(300000 + k_int)
-            local mag2 = reaper.gmem_read(300000 + math.min(fft_bins - 1, k_int + 1))
-            local mag = mag1 + (mag2 - mag1) * k_frac
-
-            local pure_db = 20 * math.log(mag + 0.0000001, 10)
+            local pure_db = math.log(mag + 0.0000001) * LOG10_20
             local raw_db = pure_db - spec_offset
-            if pure_db < -120 then
-                raw_db = floor - 10
+            if pure_db < -120 then 
+                raw_db = floor - 10 
             end
 
             local db = raw_db
 
             local smooth_db = spec_smooth_vals[k_idx] or (floor - 10)
-
-            if not is_frozen then
+            
+            if not is_frozen then 
                 if raw_db >= smooth_db then
-                    local attack_coef = math.min(1.0, 0.8 * g_signal_attack)
                     smooth_db = smooth_db + (raw_db - smooth_db) * attack_coef
                 else
                     smooth_db = smooth_db - area_decay_rate
@@ -899,8 +1165,8 @@ g_ui_drag = false
 
             local current_peak = spec_peaks[k_idx] or -144
             local last_time = spec_peak_times[k_idx] or 0
-
-            if not is_frozen then
+            
+            if not is_frozen then 
                 if db >= current_peak then
                     spec_peaks[k_idx] = db
                     spec_peak_times[k_idx] = now
@@ -912,96 +1178,94 @@ g_ui_drag = false
             end
             local peak_db = spec_peaks[k_idx] or current_peak
 
-            local t_raw = (smooth_db - floor) / range
-            t_raw = math.max(0, math.min(1, t_raw))
-            local t = t_raw ^ 1.5
-
+            local t_raw = (smooth_db - floor) * inv_range
+            if t_raw < 0 then t_raw = 0 elseif t_raw > 1 then t_raw = 1 end
+            local t = t_raw ^ 1.5 
+            
             local dy = y + h - (t * h)
-
-            local pt_raw = (peak_db - floor) / range
-            local pt = math.max(0, math.min(1, pt_raw)) ^ 1.5
+            
+            local pt_raw = (peak_db - floor) * inv_range
+            if pt_raw < 0 then pt_raw = 0 elseif pt_raw > 1 then pt_raw = 1 end
+            local pt = pt_raw ^ 1.5
             local pdy = y + h - (pt * h)
 
             local dx = x + px
             local sptr_r, sptr_g, sptr_b, sptr_a
-
+            
             if t < midpoint then
-                local local_t = t / midpoint
-                local curve = local_t ^ steepness
+                local curve = (t * inv_mid) ^ steepness
                 sptr_r = sptr1_r + (sptr2_r - sptr1_r) * curve
                 sptr_g = sptr1_g + (sptr2_g - sptr1_g) * curve
                 sptr_b = sptr1_b + (sptr2_b - sptr1_b) * curve
                 sptr_a = sptr1_a + (sptr2_a - sptr1_a) * curve
             else
-                local local_t = (t - midpoint) / (1 - midpoint)
-                local curve = local_t ^ steepness
+                local curve = ((t - midpoint) * inv_1_mid) ^ steepness
                 sptr_r = sptr2_r + (sptr3_r - sptr2_r) * curve
                 sptr_g = sptr2_g + (sptr3_g - sptr2_g) * curve
                 sptr_b = sptr2_b + (sptr3_b - sptr2_b) * curve
                 sptr_a = sptr2_a + (sptr3_a - sptr2_a) * curve
             end
-
-            gfx.set(sptr_r * sptr_a + bg_r * (1 - sptr_a),
-                    sptr_g * sptr_a + bg_g * (1 - sptr_a),
-                    sptr_b * sptr_a + bg_b * (1 - sptr_a), 1)
+            
+            local inv_a = 1 - sptr_a
+            gfx.set(sptr_r * sptr_a + bg_r * inv_a,
+                    sptr_g * sptr_a + bg_g * inv_a,
+                    sptr_b * sptr_a + bg_b * inv_a, 1)
             gfx.rect(dx, dy, math.min(1, x + w - dx), y + h - dy, 1)
-
+            
             gfx.set(peak_r, peak_g, peak_b, peak_a)
             if px > 0 then
                 gfx.line(pox, poy, dx + 0.5, pdy)
             end
-
+            
             pox, poy = dx + 0.5, pdy
         end
-
+        
         gfx.set(line_r, line_g, line_b, line_a)
-        local freqs = {100, 1000, 10000}
-        local labels = {"100", "1k", "10k"}
-        for i, freq in ipairs(freqs) do
-            local k = freq * (fft_size) / srate
+        for i = 1, 3 do
+            local k = SPEC_FREQS[i] * fft_size / srate
             if k > 0 then
                 local x_norm = math.log(k) / k_max_log
                 if x_norm > 0 and x_norm < 1 then
                     local gx = x + x_norm * w
                     gfx.line(gx, y, gx, y + h)
                     gfx.x, gfx.y = gx + 2, y + h - 22
-                    gfx.drawstr(labels[i])
+                    gfx.drawstr(SPEC_LABELS[i])
                 end
             end
         end
-
+        
         if gfx.mouse_x >= x and gfx.mouse_x <= x + w and gfx.mouse_y >= y and gfx.mouse_y <= y + h then
             local x_norm = (gfx.mouse_x - x) / w
             local k_val = math.exp(x_norm * k_max_log)
             local hz = k_val * srate / fft_size
-
+            
             local note = freq_to_note(hz)
             local info_text = string.format("%.0f Hz (%s)", hz, note)
-
+            
             gfx.setfont(1, g_font_name, (base_title_size) * g_font_scale)
             local tw, th = gfx.measurestr(info_text)
             local tx, ty = gfx.mouse_x + 10, gfx.mouse_y - 20
-
+            
             if tx + tw > gfx.w then tx = gfx.mouse_x - tw - 10 end
             if ty < 0 then ty = gfx.mouse_y + 20 end
-
-            gfx.set(bg_r, bg_g, bg_b, 0.9)
+            
+            gfx.set(bg_r, bg_g, bg_b, 0.9) 
             gfx.rect(tx - 4, ty - 2, tw + 8, th + 4, 1)
-
+            
             gfx.set(line_r, line_g, line_b, 0.5)
             gfx.rect(tx - 4, ty - 2, tw + 8, th + 4, 0)
 
-            gfx.set(1, 1, 1, 1)
+            gfx.set(1, 1, 1, 1) 
             gfx.x, gfx.y = tx, ty
             gfx.drawstr(info_text)
-
+            
             gfx.set(line_r, line_g, line_b, 0.3)
             gfx.line(gfx.mouse_x, y, gfx.mouse_x, y + h)
-
+            
             gfx.setfont(1, g_font_name, base_title_size * g_font_scale)
         end
 
-        gfx.set(line_r, line_g, line_b, line_a)
+        gfx.set(text_r, text_g, text_b, text_a)
         gfx.x, gfx.y = x + 5, y + 5
         gfx.drawstr("Spectrum")
 
@@ -1013,8 +1277,51 @@ g_ui_drag = false
         end
     end
 
+    local specg_lut = {}
+    local specg_lut_key = nil
+    local specg_bg_u32 = 0x1E1E1EFF
+    local specg_bin_h, specg_bin_sr = nil, nil
+    local specg_i1, specg_i2, specg_t = {}, {}, {}
+    local specg_raw_col, specg_db_col = {}, {}
+
+    local function ensure_spectrogram_lut()
+        local key = string.format("%.4f,%.4f,%.4f|%.4f,%.4f,%.4f,%.4f|%.4f,%.4f,%.4f,%.4f|%.4f,%.4f,%.4f,%.4f",
+            bg_r, bg_g, bg_b, sptr1_r, sptr1_g, sptr1_b, sptr1_a,
+            sptr2_r, sptr2_g, sptr2_b, sptr2_a, sptr3_r, sptr3_g, sptr3_b, sptr3_a)
+        if specg_lut_key == key then return end
+        specg_lut_key = key
+        local br = math.floor(math.max(0, math.min(1, bg_r)) * 255 + 0.5)
+        local bg = math.floor(math.max(0, math.min(1, bg_g)) * 255 + 0.5)
+        local bb = math.floor(math.max(0, math.min(1, bg_b)) * 255 + 0.5)
+        specg_bg_u32 = (br << 24) | (bg << 16) | (bb << 8) | 255
+        local w_sptr2_a = sptr2_a * 0.7
+        for i = 0, 255 do
+            local intensity = i / 255.0
+            local c_r, c_g, c_b, c_a
+            if intensity < 0.5 then
+                local t_c = intensity * 2.0
+                c_r = sptr1_r + (sptr2_r - sptr1_r) * t_c
+                c_g = sptr1_g + (sptr2_g - sptr1_g) * t_c
+                c_b = sptr1_b + (sptr2_b - sptr1_b) * t_c
+                c_a = sptr1_a + (w_sptr2_a - sptr1_a) * t_c
+            else
+                local t_c = (intensity - 0.5) * 2.0
+                c_r = sptr2_r + (sptr3_r - sptr2_r) * t_c
+                c_g = sptr2_g + (sptr3_g - sptr2_g) * t_c
+                c_b = sptr2_b + (sptr3_b - sptr2_b) * t_c
+                c_a = w_sptr2_a + (sptr3_a - w_sptr2_a) * t_c
+            end
+            c_a = math.max(0, math.min(1, c_a))
+            local inv_a = 1.0 - c_a
+            local rr = math.floor(math.max(0, math.min(1, c_r * c_a + bg_r * inv_a)) * 255 + 0.5)
+            local rg = math.floor(math.max(0, math.min(1, c_g * c_a + bg_g * inv_a)) * 255 + 0.5)
+            local rb = math.floor(math.max(0, math.min(1, c_b * c_a + bg_b * inv_a)) * 255 + 0.5)
+            specg_lut[i] = (rr << 24) | (rg << 16) | (rb << 8) | 255
+        end
+    end
+
     function draw_spectrogram(x, y, w, h, gain, floor_db)
-        local is_hover = (gfx.mouse_x >= x and gfx.mouse_x <= x + w and
+        local is_hover = (gfx.mouse_x >= x and gfx.mouse_x <= x + w and 
                           gfx.mouse_y >= y and gfx.mouse_y <= y + h)
         local is_user_frozen = is_hover and (gfx.mouse_cap & 1 == 1) and not g_ui_drag
         local is_frozen = is_user_frozen or g_is_standby
@@ -1024,24 +1331,31 @@ g_ui_drag = false
             current_scan_speed = math.max(1, math.floor(current_scan_speed * 0.25 + 0.5))
         end
 
-        if w ~= w_last_w or h ~= w_last_h then
-            gfx.dest = waterfall_canvas_id
-            gfx.setimgdim(waterfall_canvas_id, -1, -1)
-            gfx.setimgdim(waterfall_canvas_id, w, h)
-            gfx.set(bg_r, bg_g, bg_b, 1)
-            gfx.rect(0, 0, w, h, 1)
-            w_last_w, w_last_h = w, h
-            w_last_col_data = {}
-            w_cursor_idx = 0
-        end
+        ensure_spectrogram_lut()
 
         -- Match the ring to physical texels: half-pixel writes previously
         -- overwrote the same texel twice and introduced hard time bands.
         local RES_W = math.max(1, math.floor(w))
         local RES_H = math.max(1, math.floor(h))
+        if RES_W ~= w_last_w or RES_H ~= w_last_h then
+            gfx.dest = waterfall_canvas_id
+            gfx.setimgdim(waterfall_canvas_id, -1, -1)
+            gfx.setimgdim(waterfall_canvas_id, RES_W, RES_H)
+            local img = gfx.images[waterfall_canvas_id]
+            if img then
+                local px_arr = img.pixels
+                local bg_u32 = specg_bg_u32
+                for i = 1, RES_W * RES_H do px_arr[i] = bg_u32 end
+                img.left, img.right = 0, RES_W - 1
+                img.left2, img.right2 = nil, nil
+            end
+            w_last_w, w_last_h = RES_W, RES_H
+            w_last_col_data = {}
+            w_cursor_idx = 0
+        end
+
         local block_w = w / RES_W
-        local block_h = h / RES_H
-        local scale_exponent = 3.0
+        local scale_exponent = 3.0 
 
         local srate = reaper.gmem_read(1)
         if srate <= 0 then srate = 48000 end
@@ -1050,96 +1364,91 @@ g_ui_drag = false
         local num_bins = fft_size / 2
         local bin_range = num_bins - min_bin
 
+        if specg_bin_h ~= RES_H or specg_bin_sr ~= srate then
+            for y_px = 0, RES_H - 1 do
+                local norm_y = (RES_H - 1 - y_px) / RES_H
+                local idx_float = min_bin + (bin_range * (norm_y ^ scale_exponent))
+                local i1 = math.floor(idx_float)
+                specg_i1[y_px] = 300000 + i1
+                specg_i2[y_px] = 300000 + math.min(num_bins - 1, i1 + 1)
+                specg_t[y_px] = idx_float - i1
+            end
+            specg_bin_h, specg_bin_sr = RES_H, srate
+        end
+
         local val_threshold = 1.0
         local val_gain = gain * 0.5
         local thresh_db = -100 + (val_threshold * 80)
         local gain_boost = val_gain * 60
 
         if not is_frozen then
-            local col_data = {}
+            local raw_col = specg_raw_col
             for y_px = 0, RES_H - 1 do
-                local norm_y = (RES_H - 1 - y_px) / RES_H
-                local idx_float = min_bin + (bin_range * (norm_y ^ scale_exponent))
-                local i1 = math.floor(idx_float)
-                local t = idx_float - i1
-                local i2 = math.min(num_bins - 1, i1 + 1)
-
-                local p1 = reaper.gmem_read(300000 + i1)
-                local p2 = reaper.gmem_read(300000 + i2)
-
-                local raw = p1 + (p2 - p1) * t
+                local p1 = reaper.gmem_read(specg_i1[y_px])
+                local p2 = reaper.gmem_read(specg_i2[y_px])
+                local raw = p1 + (p2 - p1) * specg_t[y_px]
                 if raw < 1e-10 then raw = 1e-10 end
-                col_data[y_px] = raw
+                raw_col[y_px] = raw
             end
 
             -- Small [1 2 1]/4 blur in linear magnitude, before dB/color mapping.
             -- Edge replication preserves a constant signal and avoids dark borders.
-            local blurred = {}
+            local blurred = specg_db_col
             for row = 0, RES_H - 1 do
-                local a = col_data[math.max(0, row - 1)]
-                local b = col_data[row]
-                local c = col_data[math.min(RES_H - 1, row + 1)]
-                blurred[row] = 20 * math.log((a + 2 * b + c) * 0.25, 10)
+                local a = raw_col[row > 0 and (row - 1) or 0]
+                local b = raw_col[row]
+                local c = raw_col[row < RES_H - 1 and (row + 1) or (RES_H - 1)]
+                blurred[row] = math.log((a + 2 * b + c) * 0.25) * LOG10_20
             end
-            col_data = blurred
 
             if w_last_col_data[0] == nil then
-                w_last_col_data = col_data
+                for row = 0, RES_H - 1 do w_last_col_data[row] = blurred[row] end
             end
 
-            gfx.dest = waterfall_canvas_id
-            for s = 0, current_scan_speed - 1 do
-                local current_idx = (w_cursor_idx + s) % RES_W
-                local screen_x = current_idx * block_w
-                local horiz_t = (s + 1) / current_scan_speed
-                horiz_t = horiz_t * horiz_t * (3 - 2 * horiz_t)
-
-                gfx.set(bg_r, bg_g, bg_b, 1)
-                gfx.rect(screen_x, 0, block_w, h, 1)
-
-                for y_px = 0, RES_H - 1 do
-                    local prev_db = w_last_col_data[y_px] or col_data[y_px]
-                    local interp_db = prev_db * (1 - horiz_t) + col_data[y_px] * horiz_t
-
-                    if interp_db > thresh_db - 6 then
-                        -- Feather the noise-floor boundary instead of switching
-                        -- directly from background to a quarter-strength color.
-                        local fade = math.min(1, (interp_db - thresh_db + 6) / 6)
-                        fade = fade * fade * (3 - 2 * fade)
-                        local effective_db = math.max(0, interp_db - thresh_db) + gain_boost
-                        local intensity = fade * effective_db / 60.0
-                        if intensity > 0 then
-                            if intensity > 1 then intensity = 1 end
-                            local c_r, c_g, c_b, c_a
-                            local w_sptr2_a = sptr2_a * 0.7
-                            if intensity < 0.5 then
-                                local t_c = intensity * 2.0
-                                c_r = sptr1_r + (sptr2_r - sptr1_r) * t_c
-                                c_g = sptr1_g + (sptr2_g - sptr1_g) * t_c
-                                c_b = sptr1_b + (sptr2_b - sptr1_b) * t_c
-                                c_a = sptr1_a + (w_sptr2_a - sptr1_a) * t_c
-                            else
-                                local t_c = (intensity - 0.5) * 2.0
-                                c_r = sptr2_r + (sptr3_r - sptr2_r) * t_c
-                                c_g = sptr2_g + (sptr3_g - sptr2_g) * t_c
-                                c_b = sptr2_b + (sptr3_b - sptr2_b) * t_c
-                                c_a = w_sptr2_a + (sptr3_a - w_sptr2_a) * t_c
+            local img = gfx.images[waterfall_canvas_id]
+            if img then
+                local px_arr = img.pixels
+                local img_w = img.w
+                local lut = specg_lut
+                local bg_u32 = specg_bg_u32
+                local thresh_low = thresh_db - 6.0
+                local inv_6 = 1.0 / 6.0
+                local inv_60 = 1.0 / 60.0
+                for s = 0, current_scan_speed - 1 do
+                    local col_x = (w_cursor_idx + s) % RES_W
+                    local horiz_t = (s + 1) / current_scan_speed
+                    horiz_t = horiz_t * horiz_t * (3 - 2 * horiz_t)
+                    local inv_ht = 1.0 - horiz_t
+                    local col_offset = col_x + 1
+                    for y_px = 0, RES_H - 1 do
+                        local prev_db = w_last_col_data[y_px] or blurred[y_px]
+                        local interp_db = prev_db * inv_ht + blurred[y_px] * horiz_t
+                        local pixel_val = bg_u32
+                        if interp_db > thresh_low then
+                            local fade = (interp_db - thresh_low) * inv_6
+                            if fade > 1 then fade = 1 end
+                            fade = fade * fade * (3 - 2 * fade)
+                            local effective_db = (interp_db > thresh_db and (interp_db - thresh_db) or 0) + gain_boost
+                            local intensity = fade * effective_db * inv_60
+                            if intensity > 0 then
+                                if intensity > 1 then intensity = 1 end
+                                pixel_val = lut[math.floor(intensity * 255 + 0.5)]
                             end
-                            gfx.set(c_r, c_g, c_b, c_a)
-                            gfx.rect(screen_x, y_px * block_h, block_w, block_h, 1)
                         end
+                        px_arr[y_px * img_w + col_offset] = pixel_val
                     end
+                    gfx.mark_dirty(waterfall_canvas_id, col_x, col_x)
                 end
             end
-            w_last_col_data = col_data
+            for row = 0, RES_H - 1 do w_last_col_data[row] = blurred[row] end
         end
 
         gfx.dest = -1
         gfx.set(1, 1, 1, 1)
-
+        
         local advance = is_frozen and 0 or current_scan_speed
         local split_x = ((w_cursor_idx + advance) % RES_W) * block_w
-
+        
         gfx.blit(waterfall_canvas_id, 1, 0, split_x, 0, w - split_x, h, x, y, w - split_x, h)
         gfx.blit(waterfall_canvas_id, 1, 0, 0, 0, split_x, h, x + w - split_x, y, split_x, h)
 
@@ -1148,15 +1457,15 @@ g_ui_drag = false
             if target_bin < min_bin then return end
             local norm_y = ((target_bin - min_bin) / bin_range) ^ (1 / scale_exponent)
             local line_y = y + (1 - norm_y) * h
-
-            gfx.set(line_r, line_g, line_b, line_a / 2)
+            
+            gfx.set(line_r, line_g, line_b, line_a / 2) 
             gfx.line(x, line_y, x + w, line_y)
-
+            
             gfx.set(text_r, text_g, text_b, text_a / 3)
             gfx.x = x + 5; gfx.y = line_y - 12
             gfx.drawstr(label_text)
         end
-
+        
         draw_freq_line(10000, "10k")
         draw_freq_line(1000, "1k")
         draw_freq_line(100, "100")
@@ -1167,14 +1476,14 @@ g_ui_drag = false
             local hz = idx_float * srate / fft_size
             local note = freq_to_note(hz)
             local info_text = string.format("%.0f Hz (%s)", hz, note)
-
+            
             gfx.setfont(1, g_font_name, base_title_size * g_font_scale)
             local tw, th = gfx.measurestr(info_text)
             local tx, ty = gfx.mouse_x + 10, gfx.mouse_y - 20
             if tx + tw > gfx.w then tx = gfx.mouse_x - tw - 10 end
             if ty < 0 then ty = gfx.mouse_y + 20 end
-
-            gfx.set(bg_r, bg_g, bg_b, 0.9)
+            
+            gfx.set(bg_r, bg_g, bg_b, 0.9) 
             gfx.rect(tx - 4, ty - 2, tw + 8, th + 4, 1)
             gfx.set(line_r, line_g, line_b, 0.5)
             gfx.rect(tx - 4, ty - 2, tw + 8, th + 4, 0)
@@ -1182,12 +1491,12 @@ g_ui_drag = false
             gfx.set(text_r, text_g, text_b, text_a)
             gfx.x, gfx.y = tx, ty
             gfx.drawstr(info_text)
-
+            
             gfx.set(line_r, line_g, line_b, 0.3)
             gfx.line(x, gfx.mouse_y, x + w, gfx.mouse_y)
         end
 
-        gfx.set(line_r, line_g, line_b, line_a)
+        gfx.set(text_r, text_g, text_b, text_a)
         gfx.x, gfx.y = x + 5, y + 5
         gfx.drawstr("Spectrogram")
 
@@ -1211,11 +1520,73 @@ g_ui_drag = false
     local MEM_MID   = 1040
     local MEM_PEAK  = 1050
 
-    local standby_frames, standby_sig = 0, nil
+    local SECTION = "JKK_Visualizer"
 
+    function LoadSettingsFromExtState()
+        for i = 1000, 1100 do
+            local key = "MEM_" .. i
+            if reaper.HasExtState(SECTION, key) then
+                local val = tonumber(reaper.GetExtState(SECTION, key))
+                if val then reaper.gmem_write(i, val) end
+            end
+        end
+
+        if reaper.HasExtState(SECTION, "ModuleRatios") then
+            local idx = 1
+            for val in string.gmatch(reaper.GetExtState(SECTION, "ModuleRatios"), '([^,]+)') do
+                local n = tonumber(val)
+                if n and n > 0 and idx <= 6 then reaper.gmem_write(1200 + idx, n) end
+                idx = idx + 1
+            end
+        end
+
+        if reaper.HasExtState(SECTION, "ModuleOrder") then
+            local order_str = reaper.GetExtState(SECTION, "ModuleOrder")
+            local idx = 1
+            for val in string.gmatch(order_str, '([^,]+)') do
+                local n = tonumber(val)
+                if n then
+                    ui_order[idx] = n
+                    reaper.gmem_write(1100 + idx, n)
+                    idx = idx + 1
+                end
+            end
+        end
+    end
+
+    function init_default_colors()
+        reaper.gmem_write(1000, 030/255); reaper.gmem_write(1001, 030/255); reaper.gmem_write(1002, 030/255); reaper.gmem_write(1003, 1.0) 
+        reaper.gmem_write(1010, 200/255); reaper.gmem_write(1011, 200/255); reaper.gmem_write(1012, 200/255); reaper.gmem_write(1013, 0.3) 
+        reaper.gmem_write(1020, 180/255); reaper.gmem_write(1021, 180/255); reaper.gmem_write(1022, 180/255); reaper.gmem_write(1023, 1.0) 
+
+        reaper.gmem_write(1030, 006/255); reaper.gmem_write(1031, 143/255); reaper.gmem_write(1032, 195/255); reaper.gmem_write(1033, 0.1) 
+        reaper.gmem_write(1040, 006/255); reaper.gmem_write(1041, 143/255); reaper.gmem_write(1042, 195/255); reaper.gmem_write(1043, 0.8) 
+        reaper.gmem_write(1050, 227/255); reaper.gmem_write(1051, 219/255); reaper.gmem_write(1052, 142/255); reaper.gmem_write(1053, 1.0) 
+        reaper.gmem_write(1060, 180/255); reaper.gmem_write(1061, 180/255); reaper.gmem_write(1062, 180/255); reaper.gmem_write(1063, 1.0) 
+
+        reaper.gmem_write(2, 0.5) 
+        reaper.gmem_write(6, 0.5) 
+        reaper.gmem_write(7, 0.5) 
+        reaper.gmem_write(8, 0.5) 
+        reaper.gmem_write(9, 0.5) -- Waterfall Default
+        reaper.gmem_write(4, 1.0)
+        reaper.gmem_write(5, 1.0)
+
+        for i=1, 6 do reaper.gmem_write(1100 + i, i) end
+        for i=1, 6 do reaper.gmem_write(1200 + i, default_ratios[i]) end
+    end
+
+    local standby_frames, standby_sig = 0, nil
+    
     function update_settings_from_gmem()
         if JKK_Theme.SyncVisualizer() then
             standby_frames=0; w_last_w=0; Window.dirty=true
+        end
+        if reaper.gmem_read(1003) == 0 then
+            LoadSettingsFromExtState()
+            if reaper.gmem_read(1003) == 0 then
+                init_default_colors()
+            end
         end
             local att = reaper.gmem_read(4)
             local rel = reaper.gmem_read(5)
@@ -1235,6 +1606,7 @@ g_ui_drag = false
         if reaper.gmem_read(1100) > 0 then
             reaper.gmem_write(1100, 0)
         end
+        if reaper.gmem_read(1000 + 3) == 0 then return end
 
             bg_r = reaper.gmem_read(1000); bg_g = reaper.gmem_read(1001); bg_b = reaper.gmem_read(1002); bg_a = reaper.gmem_read(1003)
             line_r = reaper.gmem_read(1010); line_g = reaper.gmem_read(1011); line_b = reaper.gmem_read(1012); line_a = reaper.gmem_read(1013)
@@ -1248,7 +1620,7 @@ g_ui_drag = false
             dot1_r, dot1_g, dot1_b, dot1_a = c1_r, c1_g, c1_b, c1_a
             dot2_r, dot2_g, dot2_b, dot2_a = c2_r, c2_g, c2_b, c2_a
             dot3_r, dot3_g, dot3_b, dot3_a = c3_r, c3_g, c3_b, c3_a
-            gr_peak, gg_peak, gb_peak      = c3_r, c3_g, c3_b
+            gr_peak, gg_peak, gb_peak      = c3_r, c3_g, c3_b 
 
             sym1_r, sym1_g, sym1_b, sym1_a = c1_r, c1_g, c1_b, c1_a
             sym2_r, sym2_g, sym2_b, sym2_a = c2_r, c2_g, c2_b, c2_a
@@ -1269,52 +1641,78 @@ g_ui_drag = false
             end
 
             local scale_val = reaper.gmem_read(1300)
-            if scale_val > 0 then
-                g_font_scale = scale_val
+            if scale_val > 0 then 
+                g_font_scale = scale_val 
             else
                 g_font_scale = 1.0
             end
     end
 
-    local function read_number(key, low, high)
-        local value = tonumber(reaper.GetExtState(SECTION, key))
-        if value and value >= low and value <= high then return value end
-    end
-
-    local function read_list(key)
-        local values = {}
-        for value in (reaper.GetExtState(SECTION, key) .. ','):gmatch('(.-),') do
-            values[#values + 1] = value
-            if #values == 6 then break end
+    local function Initialize_System()
+        local function load_color(mem_idx, ext_key)
+            if reaper.HasExtState(SECTION, "MEM_"..mem_idx) then
+                local v = tonumber(reaper.GetExtState(SECTION, "MEM_"..mem_idx))
+                if v then
+                    reaper.gmem_write(mem_idx, v)
+                    return true
+                end
+            end
+            return false
         end
-        return values
-    end
 
-    local order, active, ratios = read_list('ModuleOrder'), read_list('ModuleActive'), read_list('ModuleRatios')
-    local seen, valid_order = {}, {}
-    for _, value in ipairs(order) do
-        local id = math.tointeger(tonumber(value) or 0)
-        if id and id >= 1 and id <= 6 and not seen[id] then
-            seen[id] = true
-            valid_order[#valid_order + 1] = id
+        local loaded = load_color(1000, "MEM_1000")
+        if reaper.gmem_read(1003) == 0 then
+            reaper.gmem_write(2, 0.5) 
+            reaper.gmem_write(4, 1.0) 
+            reaper.gmem_write(5, 1.0) 
         end
+
+        if reaper.HasExtState(SECTION, "ModuleOrder") then
+            local order_str = reaper.GetExtState(SECTION, "ModuleOrder")
+            local idx = 1
+            for val in string.gmatch(order_str, '([^,]+)') do
+                local n = tonumber(val)
+                if n then reaper.gmem_write(1100 + idx, n) end
+                idx = idx + 1
+            end
+        else
+            for i=1, 6 do reaper.gmem_write(1100 + i, i) end
+        end
+
+        if reaper.HasExtState(SECTION, "ModuleActive") then
+            local active_str = reaper.GetExtState(SECTION, "ModuleActive")
+            local idx = 1
+            for val in string.gmatch(active_str, '([^,]+)') do
+                reaper.gmem_write(1150 + idx, (val == "1" and 1 or 0))
+                idx = idx + 1
+            end
+        else
+            for i=1, 6 do reaper.gmem_write(1150 + i, 1) end
+        end
+
+        if reaper.HasExtState(SECTION, "ModuleRatios") then
+            local idx = 1
+            for val in string.gmatch(reaper.GetExtState(SECTION, "ModuleRatios"), '([^,]+)') do
+                local n = tonumber(val)
+                if n and n > 0 and idx <= 6 then reaper.gmem_write(1200 + idx, n) end
+                idx = idx + 1
+            end
+        else
+            for i=1, 6 do reaper.gmem_write(1200 + i, default_ratios[i]) end
+        end
+
+        local font_scale = tonumber(reaper.GetExtState(SECTION, "FontScale"))
+        if font_scale and font_scale > 0 then reaper.gmem_write(1300, font_scale) end
+        local lufs_scale = tonumber(reaper.GetExtState(SECTION, "LufsValScale"))
+        if lufs_scale and lufs_scale > 0 then reaper.gmem_write(1301, lufs_scale) end
     end
-    for id = 1, 6 do
-        if not seen[id] then valid_order[#valid_order + 1] = id end
-        local ratio = tonumber(ratios[id])
-        reaper.gmem_write(1200 + id, ratio and ratio > 0.001 and ratio < math.huge and ratio or default_ratios[id])
-        reaper.gmem_write(1150 + id, active[id] == '0' and 0 or 1)
+    Initialize_System()
+    for _, mem in ipairs({2,6,7,8,9}) do
+        reaper.gmem_write(mem,tonumber(reaper.GetExtState(SECTION,"Gain_"..mem)) or 0.5)
     end
-    for index, id in ipairs(valid_order) do reaper.gmem_write(1100 + index, id) end
-    for _, slot in ipairs({2,6,7,8,9}) do
-        reaper.gmem_write(slot, read_number('Gain_' .. slot, 0, 1) or 0.5)
+    for mem,key in pairs({[4]="Attack",[5]="Release"}) do
+        reaper.gmem_write(mem,tonumber(reaper.GetExtState(SECTION,key)) or 1)
     end
-    for slot, key in pairs({[4]='Attack', [5]='Release'}) do
-        local value = read_number(key, 0.1, 1) or read_number('MEM_' .. slot, 0.1, 1) or 1
-        reaper.gmem_write(slot, value)
-    end
-    reaper.gmem_write(3, 0.25)
-    Monitor.load_gains(reaper.EnumProjects(-1))
 
 ----------------------------------------------------------
 -- UI Loops
@@ -1332,15 +1730,31 @@ g_ui_drag = false
     local render_every = read_render_every()
     local tick_count = 0
 
+    local TARGET_GMEMS = {2, 6, 7, 8, 9}
+    local MODULE_NAMES = {"LUFS", "Gonio", "Symbiote", "Scope", "Spectrum", "Spectrogram"}
     local run
+    -- Switch to the native engine only when the preference turns on while this
+    -- engine runs (if it was already on, the native engine failed to open).
+    EngineSwitch.has_native = type(reaper.JKK_Visualizer_Open) == 'function'
+    EngineSwitch.last_pref = EngineSwitch.native_pref()
+    function EngineSwitch.save_state()
+        reaper.gmem_write(390002, 0)
+        reaper.SetExtState("JKK_Visualizer", "VerticalLayout", tostring(layout_mode), true)
+    end
     local function draw_cycle()
-        reaper.gmem_attach('JKK_Visualizer_Mem')
-        local request = tonumber(reaper.GetExtState(SECTION, 'StandaloneOpenEditorUntil'))
-        if request then
-            reaper.DeleteExtState(SECTION, 'StandaloneOpenEditorUntil', false)
-            if request >= reaper.time_precise() then JKK_Theme.OpenEditor() end
-        end
+        local hb = reaper.gmem_read(390001)
+        if hb and hb > 0 then reaper.gmem_write(390002, hb) end
+        check_standalone_editor_request()
         JKK_Theme.DrawEditor()
+        if EngineSwitch.has_native then
+            local pref = EngineSwitch.native_pref()
+            if pref and not EngineSwitch.last_pref then
+                EngineSwitch.save_state()
+                EngineSwitch.restart(JKK_Theme) -- comes back up on the native engine
+                return
+            end
+            EngineSwitch.last_pref = pref
+        end
         update_settings_from_gmem()
         gfx.prefetch(1, g_font_name, false)
         gfx.prefetch(1, g_lufs_font_name, true)
@@ -1348,7 +1762,7 @@ g_ui_drag = false
         gfx.prefetch(3, g_lufs_font_name, true)
         local visible=Window:begin()
         if not visible then
-            Window:finish(menu_items())
+            Window:finish(menu_items)
             if Window.open then reaper.defer(run) end
             return
         end
@@ -1356,7 +1770,7 @@ g_ui_drag = false
         check_lufs_auto_reset()
         if tick_count%60==0 then render_every=read_render_every();read_perf_lite() end
         if tick_count%render_every~=0 and not Window.redraw and gfx.count>0 then
-            gfx.replay();Window:finish(menu_items())
+            gfx.replay();Window:finish(menu_items)
             if Window.open then reaper.defer(run) end
             return
         end
@@ -1367,11 +1781,10 @@ g_ui_drag = false
         if (wheel_val ~= 0 or reset_gain) and gfx.mouse_y >= 0 and gfx.mouse_y < 30
             and gfx.mouse_x >= 0 and gfx.mouse_x <= gfx.w then
             local sensitivity = 0.02
-            local change = (wheel_val / 120) * sensitivity
+            local change = (wheel_val / 120) * sensitivity 
             if math.abs(change) < 0.01 then change = (wheel_val > 0) and 0.02 or -0.02 end
-
-            local target_gmems = {2, 6, 7, 8, 9}
-            for _, mem in ipairs(target_gmems) do
+            
+            for _, mem in ipairs(TARGET_GMEMS) do
                 local current_gain = reaper.gmem_read(mem)
                 current_gain = math.max(0.0, math.min(1.0, current_gain + change))
                 current_gain = reset_gain and 0.5 or current_gain
@@ -1383,11 +1796,11 @@ g_ui_drag = false
         local current_time = reaper.time_precise()
         local mom_val = reaper.gmem_read(20)
         local is_mouse_in = (gfx.mouse_x >= 0 and gfx.mouse_x <= gfx.w and gfx.mouse_y >= 0 and gfx.mouse_y <= gfx.h)
-
+        
         if mom_val > -100 or is_mouse_in then
             last_signal_time = current_time
         end
-
+        
         g_is_standby = (current_time - last_signal_time) > 2.0
 
         -- While in standby keep the last frame and skip drawing (resumes on window size/dock change or mouse activity)
@@ -1396,7 +1809,7 @@ g_ui_drag = false
         if PERF_LITE and g_is_standby and (not fluid_visible or current_time - (living.last_update or 0) < 0.09)
            and standby_frames >= 2 and wnd_sig == standby_sig
            and not Window.redraw and not is_mouse_in and gfx.mouse_cap == 0 and drag_mode == nil then
-            gfx.replay();Window:finish(menu_items())
+            gfx.replay();Window:finish(menu_items)
             if Window.open then reaper.defer(run) end
             return
         end
@@ -1558,8 +1971,8 @@ g_ui_drag = false
             if (wheel_val ~= 0 or reset_gain) and my >= y + 30 and mx >= x and mx <= x + w and my <= y + h then
                 local target_gmem = nil
                 if mod_id == 2 then target_gmem = 2
-                elseif mod_id == 3 then target_gmem = 6
-                elseif mod_id == 4 then target_gmem = 7
+                elseif mod_id == 3 then target_gmem = 7
+                elseif mod_id == 4 then target_gmem = 6
                 elseif mod_id == 5 then target_gmem = 8
                 elseif mod_id == 6 then target_gmem = 9
                 end
@@ -1579,8 +1992,8 @@ g_ui_drag = false
 
             local mod_raw_gain = 0.5
             if mod_id == 2 then mod_raw_gain = reaper.gmem_read(2)
-            elseif mod_id == 3 then mod_raw_gain = reaper.gmem_read(6)
-            elseif mod_id == 4 then mod_raw_gain = reaper.gmem_read(7)
+            elseif mod_id == 3 then mod_raw_gain = reaper.gmem_read(7)
+            elseif mod_id == 4 then mod_raw_gain = reaper.gmem_read(6)
             elseif mod_id == 5 then mod_raw_gain = reaper.gmem_read(8)
             elseif mod_id == 6 then mod_raw_gain = reaper.gmem_read(9)
             end
@@ -1627,8 +2040,7 @@ g_ui_drag = false
             if sr then
                 gfx.set(0, 0, 0, 0.35)
                 gfx.rect(sr.x, sr.y, sr.w, sr.h, 1)
-                local module_names = {"LUFS", "Gonio", "Symbiote", "Scope", "Spectrum", "Spectrogram"}
-                local label = module_names[sr.mod_id] or "?"
+                local label = MODULE_NAMES[sr.mod_id] or "?"
                 gfx.setfont(1, g_font_name, base_title_size * g_font_scale)
                 local tw, th = gfx.measurestr(label)
                 local bx, by = mx + 12, my - th - 12
@@ -1658,15 +2070,16 @@ g_ui_drag = false
             gfx.rect(r.x, r.y, r.w, HEADER_H, 1)
         end
 
-        Window:finish(menu_items())
+        Window:finish(menu_items)
         if Window.open then reaper.defer(run) end
     end
 
     run=draw_cycle
 
     local function exit_cleanup()
+        if not EngineSwitch.is_current_run() then return end
+        EngineSwitch.save_state()
         JKK_Theme.CloseEditor()
-        reaper.SetExtState("JKK_Visualizer", "VerticalLayout", tostring(layout_mode), true)
     end
 
 reaper.atexit(exit_cleanup)

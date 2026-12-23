@@ -93,16 +93,16 @@ ext_noinit = 1;
 
 @slider
     gmem[2] = slider1; // Gonio
-    gmem[6] = slider3; // Symbiote
-    gmem[7] = slider2; // Scope
+    gmem[6] = slider2; // Scope
+    gmem[7] = slider3; // Symbiote
     gmem[8] = slider4; // Spectrum
     gmem[3] = slider5; // Floor
 
 @block
     gmem[1] = srate;
     abs(gmem[2] - slider1) > 0.00001 ? ( slider1 = gmem[2]; slider_automate(slider1); );
-    abs(gmem[6] - slider3) > 0.00001 ? ( slider3 = gmem[6]; slider_automate(slider3); );
-    abs(gmem[7] - slider2) > 0.00001 ? ( slider2 = gmem[7]; slider_automate(slider2); );
+    abs(gmem[6] - slider2) > 0.00001 ? ( slider2 = gmem[6]; slider_automate(slider2); );
+    abs(gmem[7] - slider3) > 0.00001 ? ( slider3 = gmem[7]; slider_automate(slider3); );
     abs(gmem[8] - slider4) > 0.00001 ? ( slider4 = gmem[8]; slider_automate(slider4); );
     abs(gmem[3] - slider5) > 0.00001 ? ( slider5 = gmem[3]; slider_automate(slider5); );
     

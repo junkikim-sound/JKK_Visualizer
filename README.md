@@ -31,7 +31,7 @@ JKK_Visualizer 2.0 requires a current REAPER build and ReaImGui 0.10 or newer. I
     3. Enter the following URL and click OK: 
        > `https://raw.githubusercontent.com/junkikim-sound/JKK_Visualizer/master/index.xml`
         <img width="490" height="171" alt="Screenshot 2026-01-17 at 16 06 25" src="https://github.com/user-attachments/assets/a01b1d18-7e06-4635-8c12-df5c3fb95ee7" />
-    4. Install the **JKK_Visualizer** package. Upgrade **JKK_Visualizer Editor** too if you use its separate action or keyboard shortcut.
+    4. Install the **JKK_Visualizer** package (and optionally **JKK Visualizer (Engine)** for 60/120 FPS native C++ rendering — restart REAPER after installing the engine). Upgrade **JKK_Visualizer Editor** too if you use its separate action or keyboard shortcut.
     5. Run **JKK_Visualizer** from the Actions list. Right-click the Visualizer and choose **Add JKK Visualizer...** to add its analysis effect to Monitoring FX.
     6. Play audio. To edit colors and presets, choose **Open Visualizer Editor** from the context menu or run the separate Editor action.
 
@@ -82,6 +82,13 @@ Previous version preview
    - Two-column Momentary and Short-term LUFS separation, LUFS value size control, Goniometer improvements
 - Layout & Dock
    - Vertical layout addition, drag-to-resize and drag-to-reorder modules, dock position memory
+
+### v2.0.11 (Dec 23, 2026)
+- Synced Standalone JKK_Visualizer with the latest JKK_ReaTools v2.0.11 codebase.
+- Added optional **JKK Visualizer (Engine)** native C++ REAPER extension (Windows x64 Direct2D / macOS Universal CoreGraphics + CVDisplayLink) for true **60 / 120 FPS** rendering outside REAPER's 30 Hz ReaScript limit.
+- Added **OS Loopback (External Audio)** support on Windows (via the Native Engine right-click menu) so you can visualize external system audio outside REAPER.
+- Added live engine switching (**New Engine** in Visualizer Editor) with automatic fallback to the 30 FPS ReaImGui renderer when the extension is not installed.
+- Updated canvas, Living Fluid Symbiote rendering, submenu context menus (Target FPS, LUFS Auto-Reset), and JSFX slider/gmem mapping.
 
 ### v2.0.0 (Dec 5, 2026)
 - Rebuilt the standalone Visualizer with ReaImGui 0.10+, improved docking, and a View Size control. JKK Shared is no longer required.

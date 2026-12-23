@@ -1,0 +1,23 @@
+@description JKK Visualizer (Engine)
+@version 1.0.36
+@author Junki Kim
+@changelog
+  [EN] Stage 3 native optimization & safety: reuse UTF-16 text buffer in Direct2D DrawText, scale Windows pacing timer timeout to target FPS, guard UploadBitmap dimensions, and wrap macOS text rendering in @autoreleasepool.
+  [KR] 3단계 네이티브 최적화·안정화: Windows Direct2D 텍스트 버퍼 재사용, 저FPS 타이머 최적화, 비트맵 크기 상한 가드 및 macOS 텍스트 렌더링 @autoreleasepool을 적용했습니다.
+@about
+  # JKK Visualizer Native Engine
+
+  Provides a native C++ REAPER extension that renders JKK Visualizer at true
+  60 FPS or 120 FPS outside REAPER's ~30 Hz ReaScript defer() ceiling.
+
+  - Windows x64: hardware-accelerated Direct2D + DirectWrite with high-resolution waitable timer pacing.
+  - macOS Universal (Intel + Apple Silicon): Retina-aware CoreGraphics + CVDisplayLink VSync pacing.
+  - Supports REAPER Docker attachment, all 6 visualizer modules (LUFS, Gonio, Symbiote + Living Fluid, Scope, Spectrum, Spectrogram), drag resize/reorder, and full Visualizer Editor theme sync.
+
+  Adds the `JKK_Visualizer_*` ReaScript functions (launched automatically via `JKK_Visualizer.lua`).
+  Restart REAPER after installing or updating.
+  Without it JKK Visualizer falls back automatically to its 30 FPS ReaImGui renderer.
+@provides
+  [win64] bin/reaper_jkk_visualizer-x64.dll > reaper_jkk_visualizer-x64.dll
+  [darwin64] bin/reaper_jkk_visualizer.dylib > reaper_jkk_visualizer.dylib
+  [darwin-arm64] bin/reaper_jkk_visualizer.dylib > reaper_jkk_visualizer.dylib

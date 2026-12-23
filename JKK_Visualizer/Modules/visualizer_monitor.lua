@@ -3,7 +3,7 @@ local r = reaper
 local M = {}
 local monitoring = 0x1000000
 local relative_path = 'JKK_Visualizer/JKK_Visualizer/JKK_Visualizer.jsfx'
-local gains = {2, 7, 6, 8, 3}
+local gains = {2, 6, 7, 8, 3}
 
 local function find(track, count, flags)
     for i = 0, count - 1 do

@@ -8,6 +8,15 @@ function M.new(r,ctx)
     local rgba={1,1,1,1}
     local fonts={}
     local font,size,active_font,active_size
+    local function detach_image(image)
+        if not image or not image.handle then return end
+        if not r.ImGui_ValidatePtr or (pcall(r.ImGui_ValidatePtr, image.handle, 'ImGui_Image*') and r.ImGui_ValidatePtr(image.handle, 'ImGui_Image*')) then
+            pcall(r.ImGui_Detach, ctx, image.handle)
+        end
+        image.handle=nil
+        image.upload_pixels=nil
+        image.upload_capacity=nil
+    end
     function g.rebind(new_ctx)
         ctx=new_ctx
         dl=nil
@@ -18,6 +27,7 @@ function M.new(r,ctx)
             image.handle=r.ImGui_CreateImageFromSize(image.w,image.h)
             r.ImGui_Attach(ctx,image.handle)
             image.left,image.right=0,image.w-1
+            image.left2,image.right2=nil,nil
         end
     end
     local function select_font(f,s)
@@ -46,27 +56,83 @@ function M.new(r,ctx)
             r.ImGui_DrawList_AddImage(dl,c[2],ox+c[3],oy+c[4],ox+c[5],oy+c[6],c[7],c[8],c[9],c[10],c[11])
         end
     end
-    local function emit(...)
+    local max_cmd_retain = 6000
+    local function next_cmd()
         g.count=g.count+1
-        local c=g.commands[g.count] or {};g.commands[g.count]=c
-        for i=1,select('#',...) do c[i]=select(i,...) end
-        paint(c)
+        local c=g.commands[g.count]
+        if not c then c={};g.commands[g.count]=c end
+        return c
+    end
+    local function emit_line(x1,y1,x2,y2,col)
+        local c=next_cmd()
+        c[1],c[2],c[3],c[4],c[5],c[6]='line',x1,y1,x2,y2,col
+        r.ImGui_DrawList_AddLine(dl,ox+x1,oy+y1,ox+x2,oy+y2,col)
+    end
+    local function emit_rect(x1,y1,x2,y2,col,filled)
+        local c=next_cmd()
+        c[1],c[2],c[3],c[4],c[5],c[6],c[7]='rect',x1,y1,x2,y2,col,filled
+        if filled then r.ImGui_DrawList_AddRectFilled(dl,ox+x1,oy+y1,ox+x2,oy+y2,col)
+        else r.ImGui_DrawList_AddRect(dl,ox+x1,oy+y1,ox+x2,oy+y2,col) end
+    end
+    local function emit_tri(x1,y1,x2,y2,x3,y3,col)
+        local c=next_cmd()
+        c[1],c[2],c[3],c[4],c[5],c[6],c[7],c[8]='tri',x1,y1,x2,y2,x3,y3,col
+        r.ImGui_DrawList_AddTriangleFilled(dl,ox+x1,oy+y1,ox+x2,oy+y2,ox+x3,oy+y3,col)
+    end
+    local function emit_text(x1,y1,col,text,f,sz)
+        local c=next_cmd()
+        c[1],c[2],c[3],c[4],c[5],c[6],c[7]='text',x1,y1,col,text,f,sz
+        if f and sz then r.ImGui_DrawList_AddTextEx(dl,f,sz,ox+x1,oy+y1,col,text)
+        else r.ImGui_DrawList_AddText(dl,ox+x1,oy+y1,col,text) end
+    end
+    local function emit_image(handle,x1,y1,x2,y2,u1,v1,u2,v2,col)
+        local c=next_cmd()
+        c[1],c[2],c[3],c[4],c[5],c[6],c[7],c[8],c[9],c[10],c[11]='image',handle,x1,y1,x2,y2,u1,v1,u2,v2,col
+        r.ImGui_DrawList_AddImage(dl,handle,ox+x1,oy+y1,ox+x2,oy+y2,u1,v1,u2,v2,col)
     end
     function g.frame(x,y,w,h)
         ox,oy=x,y;g.w,g.h=w,h;dl=r.ImGui_GetWindowDrawList(ctx)
         g.dest=-1
     end
-    function g.begin_frame() g.count=0 end
+    function g.begin_frame()
+        local cap=#g.commands
+        if cap>max_cmd_retain and g.count*2<cap then
+            local keep=math.max(g.count,2048)
+            for i=cap,keep+1,-1 do g.commands[i]=nil end
+        end
+        g.count=0
+    end
+    function g.mark_dirty(id,x0,x1)
+        local image=g.images[id];if not image then return end
+        x0=math.max(0,math.min(image.w-1,x0))
+        x1=math.max(0,math.min(image.w-1,x1))
+        if x1<x0 then return end
+        if not image.left then
+            image.left,image.right=x0,x1
+        elseif x0<=image.right+1 and x1>=image.left-1 then
+            if x0<image.left then image.left=x0 end
+            if x1>image.right then image.right=x1 end
+        elseif not image.left2 then
+            image.left2,image.right2=x0,x1
+        elseif x0<=image.right2+1 and x1>=image.left2-1 then
+            if x0<image.left2 then image.left2=x0 end
+            if x1>image.right2 then image.right2=x1 end
+        else
+            image.left=math.min(image.left,image.left2,x0)
+            image.right=math.max(image.right,image.right2,x1)
+            image.left2,image.right2=nil,nil
+        end
+    end
     function g.replay() for i=1,g.count do paint(g.commands[i]) end end
     function g.finish() select_font(nil,nil) end
     function g.set(red,green,blue,alpha)
         rgba[1],rgba[2],rgba[3],rgba[4]=red,green,blue,alpha or 1
         ink=r.ImGui_ColorConvertDouble4ToU32(red,green,blue,alpha or 1)
     end
-    function g.line(x1,y1,x2,y2) emit('line',x1,y1,x2,y2,ink) end
+    function g.line(x1,y1,x2,y2) emit_line(x1,y1,x2,y2,ink) end
     function g.rect(x,y,w,h,fill)
         if w<=0 or h<=0 then return end
-        if g.dest<0 then emit('rect',x,y,x+w,y+h,ink,fill==nil or fill~=0);return end
+        if g.dest<0 then emit_rect(x,y,x+w,y+h,ink,fill==nil or fill~=0);return end
         local image=g.images[g.dest];if not image then return end
         local x0,x1=math.max(0,math.floor(x)),math.min(image.w-1,math.ceil(x+w)-1)
         local y0,y1=math.max(0,math.floor(y)),math.min(image.h-1,math.ceil(y+h)-1)
@@ -86,15 +152,21 @@ function M.new(r,ctx)
                 image.pixels[base+px+1]=value
             end
         end
-        image.left=math.min(image.left or x0,x0);image.right=math.max(image.right or x1,x1)
+        g.mark_dirty(g.dest,x0,x1)
     end
     function g.triangle(x1,y1,x2,y2,x3,y3,x4,y4)
-        emit('tri',x1,y1,x2,y2,x3,y3,ink)
-        if x4 then emit('tri',x1,y1,x3,y3,x4,y4,ink) end
+        emit_tri(x1,y1,x2,y2,x3,y3,ink)
+        if x4 then emit_tri(x1,y1,x3,y3,x4,y4,ink) end
     end
-    function g.setpixel(red,green,blue)
-        local col=r.ImGui_ColorConvertDouble4ToU32(red,green,blue,1)
-        emit('rect',g.x,g.y,g.x+1,g.y+1,col,true)
+    function g.setpixel(red,green,blue,alpha)
+        local a=alpha~=nil and alpha or rgba[4]
+        local col
+        if red==rgba[1] and green==rgba[2] and blue==rgba[3] and a==rgba[4] then
+            col=ink
+        else
+            col=r.ImGui_ColorConvertDouble4ToU32(red,green,blue,a)
+        end
+        emit_rect(g.x,g.y,g.x+1,g.y+1,col,true)
     end
     -- Fonts attached mid-frame are not usable until the next frame, so text
     -- measured in that frame has wrong metrics. Declare fonts up front with
@@ -131,9 +203,11 @@ function M.new(r,ctx)
         font,size=f,pixels;select_font(font,size)
     end
     function g.measurestr(s) return r.ImGui_CalcTextSize(ctx,tostring(s)) end
-    function g.drawstr(s)
-        s=tostring(s);emit('text',g.x,g.y,ink,s,font,size)
-        g.x=g.x+select(1,g.measurestr(s))
+    function g.drawstr(s,flags)
+        s=tostring(s);emit_text(g.x,g.y,ink,s,font,size)
+        if flags and flags~=0 then
+            g.x=g.x+select(1,g.measurestr(s))
+        end
     end
     function g.setcursor(id)
         local fn=id==32644 and r.ImGui_MouseCursor_ResizeEW or id==32645 and r.ImGui_MouseCursor_ResizeNS or r.ImGui_MouseCursor_ResizeAll
@@ -141,38 +215,47 @@ function M.new(r,ctx)
     end
     function g.setimgdim(id,w,h)
         local old=g.images[id]
-        if old then r.ImGui_Detach(ctx,old.handle);g.images[id]=nil end
+        if old then detach_image(old);g.images[id]=nil end
         if w<1 or h<1 then return end
         w,h=math.floor(w),math.floor(h)
         local handle=r.ImGui_CreateImageFromSize(w,h);r.ImGui_Attach(ctx,handle)
         g.images[id]={handle=handle,w=w,h=h,pixels=r.new_array(w*h)}
     end
+    local function upload_span(image,left,right)
+        local width=right-left+1
+        local pixels=image.pixels
+        if width~=image.w then
+            -- Pack the dirty strip without an offset or full-image pitch.
+            -- ReaImGui checks offset + pitch * height against array size,
+            -- which exceeds the image array for nonzero column offsets.
+            local count=width*image.h
+            if not image.upload_capacity or image.upload_capacity<count then
+                image.upload_pixels=r.new_array(count)
+                image.upload_capacity=count
+            end
+            pixels=image.upload_pixels
+            local src_pixels=image.pixels
+            local img_w=image.w
+            for row=0,image.h-1 do
+                local source=row*img_w+left
+                local target=row*width
+                for col=1,width do pixels[target+col]=src_pixels[source+col] end
+            end
+        end
+        r.ImGui_Image_SetPixels_Array(image.handle,left,0,width,image.h,pixels)
+    end
     function g.blit(id,scale,rotation,sx,sy,sw,sh,dx,dy,dw,dh)
         local image=g.images[id]
         if not image or sw<=0 or sh<=0 or dw<=0 or dh<=0 then return end
         if image.left then
-            local width=image.right-image.left+1
-            local pixels=image.pixels
-            if width~=image.w then
-                -- Pack the dirty strip without an offset or full-image pitch.
-                -- ReaImGui checks offset + pitch * height against array size,
-                -- which exceeds the image array for nonzero column offsets.
-                local count=width*image.h
-                if not image.upload_capacity or image.upload_capacity<count then
-                    image.upload_pixels=r.new_array(count)
-                    image.upload_capacity=count
-                end
-                pixels=image.upload_pixels
-                for row=0,image.h-1 do
-                    local source=row*image.w+image.left
-                    local target=row*width
-                    for col=1,width do pixels[target+col]=image.pixels[source+col] end
-                end
-            end
-            r.ImGui_Image_SetPixels_Array(image.handle,image.left,0,width,image.h,pixels)
+            upload_span(image,image.left,image.right)
             image.left,image.right=nil,nil
         end
-        emit('image',image.handle,dx,dy,dx+dw,dy+dh,sx/image.w,sy/image.h,(sx+sw)/image.w,(sy+sh)/image.h,ink)
+        if image.left2 then
+            upload_span(image,image.left2,image.right2)
+            image.left2,image.right2=nil,nil
+        end
+        emit_image(image.handle,dx,dy,dx+dw,dy+dh,sx/image.w,sy/image.h,(sx+sw)/image.w,(sy+sh)/image.h,ink)
     end
     return g
 end

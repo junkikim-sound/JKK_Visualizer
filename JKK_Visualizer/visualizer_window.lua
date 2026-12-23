@@ -103,30 +103,40 @@ function Window:finish(items)
         r.ImGui_PushStyleVar(ctx,r.ImGui_StyleVar_WindowPadding(),12*scale,10*scale)
         r.ImGui_PushStyleVar(ctx,r.ImGui_StyleVar_ItemSpacing(),8*scale,6*scale)
         if r.ImGui_BeginPopup(ctx,'visualizer_menu') then
-            for _,item in ipairs(items) do
-                local kind=item.kind or 'menuitem'
-                if kind=='separator' then
-                    r.ImGui_Separator(ctx)
-                elseif kind=='disabled' then
-                    r.ImGui_MenuItem(ctx,item.label,nil,false,false)
-                elseif kind=='view_size' then
-                    if r.ImGui_BeginMenu(ctx,'View Size') then
-                        self.chrome.view_size_controls(ctx)
-                        r.ImGui_EndMenu(ctx)
+            local menu = type(items)=='function' and items() or items
+            -- kind: 'separator' | 'disabled' | 'view_size' | 'slider' | 'submenu' (item.items) | menu item (default)
+            local function draw_items(list)
+                for _,item in ipairs(list) do
+                    local kind=item.kind or 'menuitem'
+                    if kind=='separator' then
+                        r.ImGui_Separator(ctx)
+                    elseif kind=='disabled' then
+                        r.ImGui_MenuItem(ctx,item.label,nil,false,false)
+                    elseif kind=='view_size' then
+                        if r.ImGui_BeginMenu(ctx,'View Size') then
+                            self.chrome.view_size_controls(ctx)
+                            r.ImGui_EndMenu(ctx)
+                        end
+                    elseif kind=='submenu' then
+                        if r.ImGui_BeginMenu(ctx,item.label) then
+                            draw_items(item.items)
+                            r.ImGui_EndMenu(ctx)
+                        end
+                    elseif kind=='slider' then
+                        local en=item.enabled
+                        if en==false then r.ImGui_BeginDisabled(ctx,true) end
+                        r.ImGui_Indent(ctx,21*scale)
+                        r.ImGui_SetNextItemWidth(ctx,140*scale)
+                        local changed,val=r.ImGui_SliderDouble(ctx,item.label,item.get(),item.min,item.max,item.format)
+                        if changed then item.set(val);self.dirty=true end
+                        r.ImGui_Unindent(ctx,21*scale)
+                        if en==false then r.ImGui_EndDisabled(ctx) end
+                    else
+                        if r.ImGui_MenuItem(ctx,item.label,nil,item.checked or false) then item.action();self.dirty=true end
                     end
-                elseif kind=='slider' then
-                    local en=item.enabled
-                    if en==false then r.ImGui_BeginDisabled(ctx,true) end
-                    r.ImGui_Indent(ctx,21*scale)
-                    r.ImGui_SetNextItemWidth(ctx,140*scale)
-                    local changed,val=r.ImGui_SliderDouble(ctx,item.label,item.get(),item.min,item.max,item.format)
-                    if changed then item.set(val);self.dirty=true end
-                    r.ImGui_Unindent(ctx,21*scale)
-                    if en==false then r.ImGui_EndDisabled(ctx) end
-                else
-                    if r.ImGui_MenuItem(ctx,item.label,nil,item.checked or false) then item.action();self.dirty=true end
                 end
             end
+            draw_items(menu)
             r.ImGui_EndPopup(ctx)
         end
         r.ImGui_PopStyleVar(ctx,2)
